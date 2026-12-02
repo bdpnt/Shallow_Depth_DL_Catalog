@@ -239,7 +239,7 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
 
     # Main-chain heights: sources, P2, D, P3, D, P4, D, P5, D, P6, D, P7, final
     heights = [0.8, 0.65, 0.55, 0.65, 0.55, 2.15, 0.55, 0.65, 0.55, 2.35,
-               0.55, 0.65, 0.95]
+               0.55, 0.95, 0.95]
     ys, bottom = _stack_main(heights)
     (y_src, y_p2, y_dsrc, y_p3, y_duni, y_p4, y_drel, y_p5, y_daug, y_p6,
      y_dssst, y_p7, y_final) = ys
@@ -300,7 +300,7 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     _arrow(ax, p3.right, mag.left, both=True)
 
     d_uni = _node(ax, _Box(MAIN_X, y_duni, data_w, heights[4]), "data",
-                  "Unified bulletin")
+                  "Unified bulletin + event IDs")
     _arrow(ax, p3.bottom, d_uni.top)
 
     # --- stage 4: NonLinLoc, two passes, 6 zones ------------------------------
@@ -363,8 +363,16 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     _arrow(ax, p6.bottom, d_ssst.top)
 
     # --- stage 7: export --------------------------------------------------------
-    p7 = _process(ax, _Box(MAIN_X, y_p7, MAIN_W, heights[11]), 7,
-                  "Catalog export")
+    # Taller box: name + grey sub-line stating the final join on the event ID
+    # (relocations return hypocenters only; magnitudes and arrivals rejoin here).
+    p7 = _Box(MAIN_X, y_p7, MAIN_W, heights[11])
+    _rect(ax, p7, "process")
+    ax.text(p7.x + 0.25, p7.y - 0.15, "Catalog export", ha="center",
+            va="center", fontsize=FS_PROCESS, fontweight="bold", zorder=5)
+    ax.text(p7.x + 0.25, p7.y + 0.22,
+            "magnitudes & arrivals rejoined by event ID", ha="center",
+            va="center", fontsize=FS_SMALL, color=CITE_COLOR, zorder=5)
+    _badge(ax, p7.x - p7.w / 2 + 0.32, p7.y, 7)
     _arrow(ax, d_ssst.bottom, p7.top)
     fin = _Box(MAIN_X, y_final, 5.6, heights[12])
     _rect(ax, fin, "final")
