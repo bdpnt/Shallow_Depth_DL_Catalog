@@ -7,6 +7,7 @@ paths:
   - "complem_figures/magnitude_regression.py"
   - "complem_figures/aoi_map.py"
   - "complem_figures/source_depth_maps.py"
+  - "complem_figures/ign_ldg_full_comparison.py"
 ---
 
 # Stages 2–3 — Catalog Fetching & Harmonization

@@ -109,6 +109,7 @@ Shallow_Depth_DL_Catalog/
 │   ├── profile_location_map.py
 │   ├── aoi_map.py
 │   ├── source_depth_maps.py
+│   ├── ign_ldg_full_comparison.py
 │   ├── depth_maps.py
 │   ├── error_maps.py
 │   ├── error_vs_quality.py
@@ -594,6 +595,7 @@ Each module can also be run standalone. Most figures are drawn at their printed 
 | `profile_location_map.py` | Location map of the cross-section profiles, labelled X–X′, with towns and a whole-range inset |
 | `aoi_map.py` | The AOI boundary lines of `global_obs/filter_events_by_aoi.py` over the filtered RESIF and IGN+ICGC epicentres (read-only) |
 | `source_depth_maps.py` | Two source bulletins side by side (IGN / LDG by default), coloured by depth, sized by magnitude |
+| `ign_ldg_full_comparison.py` | Report Fig. 1.3: the two depth maps of `source_depth_maps.py` plus depth histograms of both bulletins and the depth difference / epicentral distance of the events both report (paired with the fusion's strict test, 2 s / 15 km) |
 | `depth_maps.py` | Per-period windowed-median depth maps |
 | `error_maps.py` | Windowed-median ERH/ERV maps, one page per `--time-range`-year period or a single `--start`/`--end` page |
 | `error_vs_quality.py` | Published ERH/ERZ against RMS, azimuthal gap, phase count and nearest-station distance |
