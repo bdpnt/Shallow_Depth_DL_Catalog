@@ -369,7 +369,7 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
 
     # --- stage 5: external picks ----------------------------------------------
     p5 = _process(ax, _Box(MAIN_X, y_p5, MAIN_W, heights[7]), 5,
-                  "Pick augmentation")
+                  "Inclusion of additional phase picks")
     _arrow(ax, d_rel.bottom, p5.top)
     ext = _node(ax, _Box(RIGHT_X, y_drel, RIGHT_W, heights[6]), "input",
                 "External picks", weight="bold")
