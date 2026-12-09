@@ -6,7 +6,9 @@ Publication workflow figure of the catalog construction.
 Draws the seven processing stages top to bottom, data products alternating
 with processes, the five source agencies with their time spans on top, and the
 side inputs (station inventory, magnitude conversion models, 1-D velocity
-model, external picks) feeding the stages that use them. Static content: no
+model, external picks) feeding the stages that use them, and the decisions
+taken within each stage (hollow diamond = automatic rule, filled diamond =
+operator choice; vertical version only). Static content: no
 pipeline file is read. Drawn at print size (double column by default) and
 written as a vector PDF and a 300 dpi PNG.
 
@@ -74,7 +76,7 @@ RIGHT_X, RIGHT_W = 15.3, 3.5      # magnitude models, velocity model, picks
 GAP = 0.45                         # vertical gap between consecutive nodes
 TOP = 0.15
 
-AGENCIES = [("OMP", "1978–2019"), ("RENASS", "2020–2025"),
+AGENCIES = [("OMP", "1978–2019"), ("RéNaSS", "2020–2025"),
             ("ICGC", "2020–2025"), ("IGN", "2020–2025"),
             ("LDG", "2020–2025")]
 
@@ -160,6 +162,24 @@ def _container(ax, box, n, label, cite, header_h=0.55):
             fontweight="bold", color=BADGE_COLOR, zorder=5)
 
 
+def _decision(ax, x, y, text, manual=False, center=True):
+    """Decision line: diamond marker + text. Hollow = automatic rule,
+    filled = operator choice. ``center`` centres marker + text on ``x``."""
+    t = ax.text(x, y, text, ha="left", va="center", fontsize=FS_SMALL,
+                color=ARROW_COLOR, zorder=5, linespacing=1.15)
+    x_text = x + 0.2
+    if center:
+        fig = ax.figure
+        bb = t.get_window_extent(renderer=fig.canvas.get_renderer())
+        (x0, _), (x1, _) = ax.transData.inverted().transform(
+            [(bb.x0, bb.y0), (bb.x1, bb.y1)])
+        x_text = x - (x1 - x0 + 0.2) / 2 + 0.2
+    t.set_x(x_text)
+    ax.plot([x_text - 0.2], [y], ls="none", marker="D", ms=3.4,
+            mfc=ARROW_COLOR if manual else "white", mec=ARROW_COLOR,
+            mew=0.7, zorder=6)
+
+
 def _arrow(ax, *points, color=ARROW_COLOR, lw=0.8, both=False):
     """Polyline through ``points`` ending in an arrowhead."""
     path = Path(list(points), [Path.MOVETO] + [Path.LINETO] * (len(points) - 1))
@@ -238,8 +258,8 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
 
     # Main-chain heights: sources, P2, D, P3, D, P4, D, P5, D, P6, D, P7, final
-    heights = [0.8, 0.65, 0.55, 0.65, 0.55, 2.15, 0.55, 0.65, 0.55, 2.35,
-               0.55, 0.95, 0.95]
+    heights = [0.8, 0.85, 0.55, 1.2, 0.55, 2.75, 0.55, 0.65, 0.55, 3.1,
+               0.55, 1.25, 0.95]
     ys, bottom = _stack_main(heights)
     (y_src, y_p2, y_dsrc, y_p3, y_duni, y_p4, y_drel, y_p5, y_daug, y_p6,
      y_dssst, y_p7, y_final) = ys
@@ -284,16 +304,30 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     _rect(ax, meta, "input")
     ax.text(meta.x, meta.y, "All station inventories", ha="center", va="center",
             fontsize=FS_DATA, fontweight="bold", zorder=5)
-    p1 = _process(ax, _Box(LEFT_X, y_p2, LEFT_W, heights[1]), 1,
-                  "Station inventory fusion")
+    p1 = _Box(LEFT_X, y_p2, LEFT_W, 1.3)
+    _rect(ax, p1, "process")
+    ax.text(p1.x + 0.25, p1.y - 0.35, "Station inventory fusion",
+            ha="center", va="center", fontsize=FS_PROCESS, fontweight="bold",
+            zorder=5)
+    _badge(ax, p1.x - p1.w / 2 + 0.32, p1.y - 0.35, 1)
+    _decision(ax, p1.x + 0.25, p1.y + 0.22,
+              "code in several networks:\noperator choice (not logged)",
+              manual=True)
     _arrow(ax, meta.bottom, p1.top)
     inv = _node(ax, _Box(LEFT_X, y_dsrc, LEFT_W, heights[2]), "data",
                 "Unified station inventory")
     _arrow(ax, p1.bottom, inv.top)
 
     # --- stage 3 -------------------------------------------------------------
-    p3 = _process(ax, _Box(MAIN_X, y_p3, MAIN_W, heights[3]), 3,
-                  "Bulletin harmonization")
+    p3 = _Box(MAIN_X, y_p3, MAIN_W, heights[3])
+    _rect(ax, p3, "process")
+    ax.text(p3.x + 0.25, p3.y - 0.33, "Bulletin harmonization", ha="center",
+            va="center", fontsize=FS_PROCESS, fontweight="bold", zorder=5)
+    _badge(ax, p3.x - p3.w / 2 + 0.32, p3.y - 0.33, 3)
+    _decision(ax, p3.x + 0.25, p3.y + 0.07, "outside area of interest: dropped")
+    _decision(ax, p3.x + 0.25, p3.y + 0.36,
+              "duplicates: merged if ≤ 0.15 s and ≤ 10 km, else operator",
+              manual=True)
     _arrow(ax, d_src.bottom, p3.top)
     mag = _node(ax, _Box(RIGHT_X, y_p3, RIGHT_W, 0.75), "data",
                 "Magnitude\nconversion models")
@@ -315,6 +349,9 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     pass2 = _node(ax, _Box(MAIN_X + 2.35, y_sub, 1.5, 0.6), "sub", "Pass 2")
     _arrow(ax, pass1.right, delays.left)
     _arrow(ax, delays.right, pass2.left)
+    _decision(ax, MAIN_X, p4.top[1] + 1.85,
+              "outside all zones, < 4 phases or not located: dropped")
+    _decision(ax, MAIN_X, p4.top[1] + 2.12, "in two zones: tighter PDF kept")
 
     vel = _Box(RIGHT_X, y_p4, RIGHT_W, 1.1)
     _rect(ax, vel, "input")
@@ -357,6 +394,9 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     _arrow(ax, ssst.bottom, (ssst.x, y_loop), (loc.x, y_loop), loc.bottom)
     ax.text(MAIN_X, y_loop + 0.05, "iterate", ha="center", va="top",
             fontsize=FS_SMALL, style="italic", zorder=5)
+    _decision(ax, MAIN_X, p6.top[1] + 2.17,
+              "< 6 phases or not located: dropped")
+    _decision(ax, MAIN_X, p6.top[1] + 2.44, "in two zones: tighter PDF kept")
 
     d_ssst = _node(ax, _Box(MAIN_X, y_dssst, data_w, heights[10]), "data",
                    "Hypocenters + location PDFs")
@@ -367,12 +407,14 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     # (relocations return hypocenters only; magnitudes and arrivals rejoin here).
     p7 = _Box(MAIN_X, y_p7, MAIN_W, heights[11])
     _rect(ax, p7, "process")
-    ax.text(p7.x + 0.25, p7.y - 0.15, "Catalog export", ha="center",
+    ax.text(p7.x + 0.25, p7.y - 0.33, "Catalog export", ha="center",
             va="center", fontsize=FS_PROCESS, fontweight="bold", zorder=5)
-    ax.text(p7.x + 0.25, p7.y + 0.22,
+    ax.text(p7.x + 0.25, p7.y + 0.0,
             "magnitudes & arrivals rejoined by event ID", ha="center",
             va="center", fontsize=FS_SMALL, color=CITE_COLOR, zorder=5)
-    _badge(ax, p7.x - p7.w / 2 + 0.32, p7.y, 7)
+    _decision(ax, p7.x + 0.25, p7.y + 0.33,
+              "quality flag: C68 and dip tests (no event dropped)")
+    _badge(ax, p7.x - p7.w / 2 + 0.32, p7.y - 0.33, 7)
     _arrow(ax, d_ssst.bottom, p7.top)
     fin = _Box(MAIN_X, y_final, 5.6, heights[12])
     _rect(ax, fin, "final")
@@ -397,6 +439,12 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
     _dot(ax, x_bus, p5.y, BUS_COLOR)
     _arrow(ax, (x_bus, p5.y), p5.right, color=BUS_COLOR, lw=0.7)
     _arrow(ax, (x_bus, p6.y), p6.right, color=BUS_COLOR, lw=0.7)
+
+    # --- legend: decision symbols ---------------------------------------------
+    _decision(ax, 0.45, y_final - 0.17, "automatic decision rule",
+              center=False)
+    _decision(ax, 0.45, y_final + 0.17, "operator choice", manual=True,
+              center=False)
 
     # Sizes are set for 17.4 cm; keep them in proportion at other widths.
     _rescale(ax, scale)
