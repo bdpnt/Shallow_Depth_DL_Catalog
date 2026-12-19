@@ -413,7 +413,7 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
             "magnitudes & arrivals rejoined by event ID", ha="center",
             va="center", fontsize=FS_SMALL, color=CITE_COLOR, zorder=5)
     _decision(ax, p7.x + 0.25, p7.y + 0.33,
-              "quality flag: C68 and dip tests (no event dropped)")
+              "quality flag: Ψ and η (no event dropped)")
     _badge(ax, p7.x - p7.w / 2 + 0.32, p7.y - 0.33, 7)
     _arrow(ax, d_ssst.bottom, p7.top)
     fin = _Box(MAIN_X, y_final, 5.6, heights[12])
