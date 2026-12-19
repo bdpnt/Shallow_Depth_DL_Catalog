@@ -20,6 +20,11 @@ from `.gmt` files converted once from the shapefiles (geometry only):
         faults/QAFI_Traces/QAFI_v4_traces.shp
     ogr2ogr -f OGR_GMT -select "" faults/QFIv4_Debated_traces.gmt \\
         faults/DEBATED_FAULTS_Traces/QFIv4_Debated_traces.shp
+
+`--structures` draws the North Pyrenean Fault (`faults/FNP.dat`, thick black)
+and the main structures (`faults/structures_lacan.dat`, brown) over the events,
+sharing the top-right legend with `--faults`. A plain 50 km scale bar is always
+drawn at the bottom left.
 QAFI is an Iberian database: its traces stop at 43.14 N (43.27 N debated).
 
 Quality filter (erh ≤ 3 km, erv ≤ 3 km, gap ≤ 300°, rms ≤ 0.5 s) is applied
@@ -89,6 +94,12 @@ Usage
         --axis-pen 1.5p,red --box-pen 0.8p,red \\
         --profile 0.6852 42.6 44 12 3 --profile-name Aneto   --profile-inset BL \\
         --profile 1.4 42.48 32 10 3   --profile-name Andorra --profile-inset BR
+
+    # D4.2 Fig. 3.1: relocated catalog, three profiles, NPF + main structures
+    /opt/miniconda3/envs/pygmt_env/bin/python complem_figures/event_maps.py \\
+        --bulletin RESULT/SSST_result.csv --output complem_figures/event_maps/relocated_map.png \\
+        --no-filter --structures --profiles-default \\
+        --profile-name B --profile-name A --profile-name C --map-region -2.5 3.4 41.75 43.75
 """
 
 import argparse
@@ -113,6 +124,8 @@ _MODULE_DIR   = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_MODULE_DIR)
 _QAFI_FILE    = os.path.join(_PROJECT_ROOT, 'faults', 'QAFI_v4_traces.gmt')
 _DEBATED_FILE = os.path.join(_PROJECT_ROOT, 'faults', 'QFIv4_Debated_traces.gmt')
+_STRUCT_FILE  = os.path.join(_PROJECT_ROOT, 'faults', 'structures_lacan.dat')   # main structures
+_NPF_FILE     = os.path.join(_PROJECT_ROOT, 'faults', 'FNP.dat')                # North Pyrenean Fault
 
 # ---------------------------------------------------------------------------
 # Cross-sections of the report
@@ -152,6 +165,7 @@ class EventMapsParams:
     box_pen:       str             = '0.4p,red,3p_2p'
     dem:           bool            = True       # shaded relief instead of flat land / sea
     faults:        bool            = False      # QAFI v4 fault traces (main + debated) over the events
+    structures:    bool            = False      # North Pyrenean Fault + main structures over the events
     inset_corners: List[str]       = field(default_factory=list)  # i-th: corner (BL/BR/TL/TR) of profile i's zoom
     profile_names: List[str]       = field(default_factory=list)  # i-th: name of profile i, on the map and its inset
 
@@ -405,9 +419,16 @@ def generate_figure(parameters):
         transparency=15,
     )
 
+    # Structural framework (D4.2 Fig. 3.1): main structures in brown, NPF in black
+    if parameters.structures:
+        fig.plot(data=_STRUCT_FILE, pen='0.8p,140/60/20', label='Main structures')
+        fig.plot(data=_NPF_FILE,    pen='1.8p,black',     label='North Pyrenean Fault')
+
     if parameters.faults:
         fig.plot(data=_QAFI_FILE,    pen='1.2p,darkorange',        label='QAFI faults')
         fig.plot(data=_DEBATED_FILE, pen='1.2p,darkorange,4p_2p', label='Debated faults')
+
+    if parameters.structures or parameters.faults:   # one legend for both overlays
         with pg.config(FONT_ANNOT_PRIMARY='8p'):
             fig.legend(position='jTR+o0.2c', box='+gwhite+p0.5p')
 
@@ -428,6 +449,9 @@ def generate_figure(parameters):
 
     fig.colorbar(position='JBC+e',   # end triangles: pink above sea level, black deeper
                  frame=['a5f5+lDepth (km)'])
+    # plain 50 km scale bar, no box (D4.2 review KV-171)
+    with pg.config(FONT_ANNOT_PRIMARY='9p', FONT_LABEL='9p', MAP_SCALE_HEIGHT='4p'):
+        fig.basemap(map_scale='jBL+w50k+o0.5c/0.6c')
 
     base, _  = os.path.splitext(parameters.figSave)
     outputs  = []
@@ -499,6 +523,9 @@ def main():
                         help='Flat grey land and blue sea instead of the shaded relief')
     parser.add_argument('--faults', action='store_true',
                         help='Draw the QAFI v4 fault traces (main solid, debated dashed) over the events')
+    parser.add_argument('--structures', action='store_true',
+                        help='Draw the North Pyrenean Fault (faults/FNP.dat) and the main structures '
+                             '(faults/structures_lacan.dat) over the events, with a legend')
     args = parser.parse_args()
 
     ri = args.region_in
@@ -523,6 +550,7 @@ def main():
         box_pen       = args.box_pen,
         dem           = not args.no_dem,
         faults        = args.faults,
+        structures    = args.structures,
         inset_corners = args.profile_inset or [],
         profile_names = args.profile_name or [],
     ))
