@@ -266,6 +266,9 @@ def _render_pygmt(parameters, ev_resif, ev_ignicgc):
         xs, ys = _line_across(line, region)
         fig.plot(x=xs, y=ys, pen=pen)
 
+    with pg.config(FONT_ANNOT_PRIMARY='9p', FONT_LABEL='9p', MAP_SCALE_HEIGHT='4p'):
+        fig.basemap(map_scale='jBL+w50k+o0.5c/0.6c')   # plain bar, no box (KV-171)
+
     out  = _resolve(parameters.figSave)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     root = os.path.splitext(out)[0]
