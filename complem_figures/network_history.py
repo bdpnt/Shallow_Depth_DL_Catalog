@@ -13,6 +13,11 @@ y = its vertical uncertainty `true_erz` (1-sigma, km). Panels become
 (a) erz of M >= 4, (b) events per year, (c) stations per year; default output
 network_history_mag.png. The large-N guide bands are not drawn in this version.
 
+Panel (c): a deployment bar is filled when its network carries at least one
+arrival dated within the deployment's window (not merely under its prefix: a
+unified code can be shared by two co-located deployments, e.g. YS.0017 =
+SANIMS CN18 + OROGEN-X FP26).
+
 New script (see pipeline/10_figures.md conventions); no existing figure script is modified.
 
 CLI:
@@ -24,6 +29,7 @@ CLI:
 """
 
 import argparse
+import bisect
 import collections
 import datetime as dt
 import re
@@ -202,6 +208,43 @@ def declared_per_year(path, last_year):
     return counts, len(codes), n_undated
 
 
+def arrival_dates_per_network(path):
+    """Sorted event dates carrying at least one arrival, per network prefix of the
+    unified station code."""
+    dates = collections.defaultdict(set)
+    day = None
+    with open(path) as fh:
+        for line in fh:
+            if line.startswith("# 1") or line.startswith("# 2"):
+                y, m, d = (int(v) for v in line.split()[1:4])
+                day = dt.date(y, m, d)
+                continue
+            if line.startswith("#") or line.startswith("PUBLIC_ID") or not line.strip():
+                continue
+            code = line.split(None, 1)[0]
+            if "." in code and day is not None:
+                dates[code.split(".")[0]].add(day)
+    return {net: sorted(s) for net, s in dates.items()}
+
+
+def has_arrival_in_window(net_dates, net, start, end):
+    """True if network `net` carries an arrival dated within [start, end]
+    (ISO strings, end None = still running).
+
+    A unified code can be shared by two deployments (co-located sites, e.g.
+    YS.0017 = SANIMS CN18 + OROGEN-X FP26), so a prefix with arrivals is not
+    enough: only arrivals inside the deployment's own window count. This also
+    separates the several XX deployments.
+    """
+    days = net_dates.get(net)
+    if not days:
+        return False
+    lo = dt.date.fromisoformat(start)
+    hi = dt.date.fromisoformat(end) if end else dt.date.max
+    i = bisect.bisect_left(days, lo)
+    return i < len(days) and days[i] <= hi
+
+
 def large_events_erz(catalog, obs, min_mag):
     """Decimal year and true_erz of events with magnitude >= min_mag.
 
@@ -261,14 +304,7 @@ def main():
     contrib, contrib_perm = stations_per_year_from_obs(args.obs)
     declared, n_codes, n_undated = declared_per_year(args.inventory, y1)
 
-    nets_with_picks = set()
-    with open(args.obs) as fh:
-        for line in fh:
-            if line[:1] in "#P" or not line.strip():
-                continue
-            code = line.split(None, 1)[0]
-            if "." in code:
-                nets_with_picks.add(code.split(".")[0])
+    net_dates = arrival_dates_per_network(args.obs)
 
     print(f"events {n_ev}  years {ev.index.min()}-{ev.index.max()}")
     print(f"stations contributing arrivals: max {max(contrib.values())} "
@@ -379,7 +415,7 @@ def main():
         open_ended = e is None
         xe = dec_year(dt.date.fromisoformat(e)) if e else y1 + 0.55
         width = max(xe - xs, 0.22)          # keep a one-month campaign visible
-        contributes = net in nets_with_picks
+        contributes = has_arrival_in_window(net_dates, net, s, e)
         col = FAMILY_COLOR[fam]
         # `prec` ("day" vs "year") stays in the table and is documented in the
         # caption, but is no longer drawn: the five year-resolution deployments
