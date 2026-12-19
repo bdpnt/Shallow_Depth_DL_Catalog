@@ -1,7 +1,7 @@
 r"""
 error_maps.py
 ============================
-Windowed-median maps of the horizontal (ERH) and vertical (ERV) location error,
+Windowed-median maps of the horizontal (ERH) and vertical (ERZ, CSV column `erv`) location error,
 with the events overlaid — one page per time period.
 
 Two modes:
@@ -252,7 +252,7 @@ def _draw_panel(fig, rect, events, column, parameters, verbose, xlabel):
                        coastlines=parameters.coastlines,
                        resolution=parameters.basemap_resolution,
                        verbose=verbose)
-    ax.text(0.01, 0.97, column.upper(), transform=ax.transAxes,
+    ax.text(0.01, 0.97, {'erh': 'ERH', 'erv': 'ERZ'}[column], transform=ax.transAxes,  # panel label as in the report (ERZ)
             ha='left', va='top', fontsize=9, fontweight='bold')
     ax.set_xlim(_LON_MIN, _LON_MAX)
     ax.set_ylim(_LAT_MIN, _LAT_MAX)
@@ -262,6 +262,16 @@ def _draw_panel(fig, rect, events, column, parameters, verbose, xlabel):
     ax.xaxis.set_major_formatter(lambda v, _: f'{v:.0f}°'.replace('-', '−'))
     ax.yaxis.set_major_formatter(lambda v, _: f'{v:.1f}°')
     ax.set_ylabel('Latitude')
+    if xlabel:   # plain 50 km scale bar on the lower panel (KV-171); degrees of longitude at the
+        # mean latitude used for the axis aspect, so the bar is true to the drawn scale;
+        # drawn like the PyGMT bars: ticks down at both ends, label below
+        x0, y0 = -2.05, 42.24
+        dlon = 50.0 / (111.195 * np.cos(np.deg2rad(0.5 * (_LAT_MIN + _LAT_MAX))))
+        tick = 0.035
+        ax.plot([x0, x0 + dlon], [y0, y0], color='black', lw=0.8, solid_capstyle='butt', zorder=6)
+        for xx in (x0, x0 + dlon):
+            ax.plot([xx, xx], [y0, y0 - tick], color='black', lw=0.8, zorder=6)
+        ax.text(x0 + dlon / 2, y0 - 1.4 * tick, '50 km', ha='center', va='top', fontsize=7, zorder=6)
     if xlabel:
         ax.set_xlabel('Longitude')
     else:
