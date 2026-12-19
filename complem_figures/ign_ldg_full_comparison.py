@@ -277,6 +277,9 @@ def generate_figure(parameters):
         fig.plot(x=df.Longitude, y=df.Latitude, style='cc', size=_sizes(df.Magnitude, scale),
                  fill=df.Depth, cmap=cpt, transparency=30)
         fig.text(text=tag, position='TL', justify='TL', offset='0.2c/-0.15c', font=tag_font)
+        if i == 0:   # scale bar on panel (a) only (KV-171)
+            with pg.config(FONT_ANNOT_PRIMARY='7p', FONT_LABEL='7p', MAP_SCALE_HEIGHT='3p'):
+                fig.basemap(map_scale='jBR+w50k+o0.3c/0.35c')
 
     fig.shift_origin(xshift=f'{-(panel_w + p.map_gap_cm):.4f}c')
     centre = (2 * panel_w + p.map_gap_cm) / 2
