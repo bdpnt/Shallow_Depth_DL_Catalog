@@ -4,6 +4,23 @@ OMP.py
 Convert the OMP (Observatoire Midi-Pyrénées) .mag catalog to the .obs
 bulletin format, extracting P and S picks.
 
+Pick uncertainties follow the OMP quality digits, each digit acting on its
+own phase only (D4.2 review items BD-022 / MS-035; M. Sylvander, pers. comm.
+2026-12-16):
+
+    digit   P        S
+    0-1     0.05 s   0.15 s
+    2       0.10 s   0.15 s
+    3       0.10 s   0.30 s
+    4       dropped  dropped    (P = 4 with P-SEC 0.00 means "no P pick";
+                                 the S of the line stays valid)
+    other   0.10 s   0.30 s     (missing or off-scale digit: the largest kept)
+
+A missing or unreadable arrival time drops that phase only. Lines with P = 9,
+and station LARF, carry relative timing: both arrivals are written with
+instrument '*', so NLLoc uses them only through S-P, and the pair is written
+only when both phases are kept (half a pair is useless).
+
 Usage
 -----
     python fetch_obs/OMP.py \\
@@ -24,6 +41,13 @@ from obspy import UTCDateTime
 logger = logging.getLogger('fetch_obs.OMP')
 
 _DEFAULT_LOG_DIR = 'fetch_obs/console_output/'
+
+# Pick uncertainty (s) per OMP quality digit; see the module docstring.
+_P_ERR = {'0': 0.05, '1': 0.05, '2': 0.10, '3': 0.10}
+_S_ERR = {'0': 0.15, '1': 0.15, '2': 0.15, '3': 0.30}
+_DROP_DIGIT = '4'
+_RELATIVE_P_DIGIT = '9'
+_RELATIVE_STATIONS = {'LARF'}
 
 
 def _setup_logger(log_dir):
@@ -82,6 +106,34 @@ def _format_arrival_datetime(arrival):
 # Public API
 # ---------------------------------------------------------------------------
 
+def _phase_uncertainty(digit, table):
+    """Uncertainty (s) of one arrival from its quality digit; None to drop it.
+    A missing or off-scale digit gets the largest uncertainty of the table."""
+    if digit == _DROP_DIGIT:
+        return None
+    return table.get(digit, max(table.values()))
+
+
+def _arrival(event_date, hour, minute, second_str):
+    """Arrival datetime from the line's HRMN and a seconds field; None when the
+    field is empty, starred or gives an invalid time."""
+    second_str = second_str.strip()
+    if not second_str or '*' in second_str:
+        return None
+    second = float(second_str)
+    if second < 0:
+        minute -= 1
+        second += 60
+    arrival = event_date + datetime.timedelta(seconds=hour * 3600 + minute * 60 + second)
+    try:
+        UTCDateTime(f'{arrival.year}-{arrival.month}-{arrival.day}T'
+                    f'{arrival.hour}:{arrival.minute}:{arrival.second}'
+                    f'.{arrival.microsecond}Z')
+    except Exception:
+        return None
+    return arrival
+
+
 def write_catalog_to_obs(parameters, log_dir=None):
     """
     Convert the OMP .mag catalog to the .obs bulletin format.
@@ -108,9 +160,12 @@ def write_catalog_to_obs(parameters, log_dir=None):
     n_skipped_invalid = 0
     n_picks_p         = 0
     n_picks_s         = 0
-    n_skipped_quality = 0
-    n_skipped_miss_p  = 0
-    n_skipped_miss_s  = 0
+    n_drop_quality_p  = 0
+    n_drop_quality_s  = 0
+    n_drop_time_p     = 0
+    n_drop_time_s     = 0
+    n_drop_half_pair  = 0
+    n_unknown_digit   = 0
 
     with open(parameters.save_name, 'w') as f:
         f.write(f'### Catalog generated on the {UTCDateTime()}\n')
@@ -182,12 +237,11 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
             phase_ind = ind + 7
             while phase_ind < len(lines) and lines[phase_ind].strip():
-                double_error  = False
-                phase_info    = lines[phase_ind]
+                phase_info = lines[phase_ind]
+                phase_ind += 1
 
                 station    = phase_info[1:5].strip()
                 code       = ('.' + station).ljust(9)
-                instrument = '?'.ljust(4)
                 component  = '?'.ljust(4)
                 onset      = '?'.ljust(1)
                 first_mot  = '?'.ljust(1)
@@ -198,90 +252,50 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
                 quality_p = phase_info[23:24]
                 quality_s = phase_info[102:103]
+                relative  = quality_p == _RELATIVE_P_DIGIT or station in _RELATIVE_STATIONS
+                instrument = ('*' if relative else '?').ljust(4)
 
-                if quality_p == '4':
-                    n_skipped_quality += 1
-                    phase_ind += 1
-                    continue
-                elif quality_p == '9' or station == 'LARF':
-                    instrument = '*'.ljust(4)
-                elif ((int(quality_p) if quality_p.isdigit() else 0) >= 2
-                      or (int(quality_s) if quality_s.isdigit() else 0) >= 3):
-                    double_error = True
+                hour  = 23 if weird_hour else int(phase_info[25:27])
+                minute = int(phase_info[27:29])
 
-                # --- P phase ---
-                hour_p   = 23 if weird_hour else int(phase_info[25:27])
-                minute_p = int(phase_info[27:29])
-                second_p = phase_info[30:35].strip()
+                # each phase follows its own digit and its own time field
+                kept = []
+                for phase, digit, table, seconds in (('P', quality_p, _P_ERR, phase_info[30:35]),
+                                                     ('S', quality_s, _S_ERR, phase_info[105:110])):
+                    arrival = _arrival(event_date, hour, minute, seconds)
+                    if arrival is None:
+                        if phase == 'P':
+                            n_drop_time_p += 1
+                        elif seconds.strip():
+                            n_drop_time_s += 1     # an S field that is present but unreadable
+                        continue
+                    err = _phase_uncertainty(digit, table)
+                    if err is None:
+                        if phase == 'P':
+                            n_drop_quality_p += 1
+                        else:
+                            n_drop_quality_s += 1
+                        continue
+                    if digit not in table:
+                        n_unknown_digit += 1
+                    kept.append((phase, arrival, err))
 
-                if not second_p or '*' in second_p:
-                    n_skipped_miss_p += 1
-                    phase_ind += 1
-                    continue
-
-                second_p = float(second_p)
-                if second_p < 0:
-                    minute_p -= 1
-                    second_p += 60
-
-                arrival_p  = event_date + datetime.timedelta(seconds=hour_p * 3600 + minute_p * 60 + second_p)
-
-                try:
-                    UTCDateTime(f'{arrival_p.year}-{arrival_p.month}-{arrival_p.day}T'
-                                f'{arrival_p.hour}:{arrival_p.minute}:{arrival_p.second}'
-                                f'.{arrival_p.microsecond}Z')
-                except Exception:
-                    phase_ind += 1
+                if relative and len(kept) < 2:     # S-P needs both arrivals
+                    n_drop_half_pair += len(kept)
                     continue
 
-                date_p, hours_p, secs_p = _format_arrival_datetime(arrival_p)
-                err_p = ('0.05' if not double_error else '0.10').ljust(9)
-
-                f.write(
-                    f"{code} {instrument} {component} {onset} {'P'.ljust(6)} {first_mot} "
-                    f"{date_p} {hours_p} {secs_p} {error_type} {err_p} "
-                    f"{coda_dur} {amp} {period}"
-                    f" # {'P'.ljust(6)} {'None'.ljust(4)} {'OMP'.ljust(9)} {'None'.ljust(4)}\n"
-                )
-                n_picks_p += 1
-
-                # --- S phase ---
-                hour_s   = 23 if weird_hour else int(phase_info[25:27])
-                minute_s = int(phase_info[27:29])
-                second_s = phase_info[105:110].strip()
-
-                if not second_s or '*' in second_s:
-                    n_skipped_miss_s += 1
-                    phase_ind += 1
-                    continue
-
-                second_s = float(second_s)
-                if second_s < 0:
-                    minute_s -= 1
-                    second_s += 60
-
-                arrival_s = event_date + datetime.timedelta(seconds=hour_s * 3600 + minute_s * 60 + second_s)
-
-                try:
-                    UTCDateTime(f'{arrival_s.year}-{arrival_s.month}-{arrival_s.day}T'
-                                f'{arrival_s.hour}:{arrival_s.minute}:{arrival_s.second}'
-                                f'.{arrival_s.microsecond}Z')
-                except Exception:
-                    phase_ind += 1
-                    continue
-
-                date_s, hours_s, secs_s = _format_arrival_datetime(arrival_s)
-                err_s = ('0.05' if not double_error else '0.10').ljust(9)
-
-                f.write(
-                    f"{code} {instrument} {component} {onset} {'S'.ljust(6)} {first_mot} "
-                    f"{date_s} {hours_s} {secs_s} {error_type} {err_s} "
-                    f"{coda_dur} {amp} {period}"
-                    f" # {'S'.ljust(6)} {'None'.ljust(4)} {'OMP'.ljust(9)} {'None'.ljust(4)}\n"
-                )
-                n_picks_s += 1
-
-                phase_ind += 1
+                for phase, arrival, err in kept:
+                    date, hours, secs = _format_arrival_datetime(arrival)
+                    f.write(
+                        f"{code} {instrument} {component} {onset} {phase.ljust(6)} {first_mot} "
+                        f"{date} {hours} {secs} {error_type} {f'{err:.2f}'.ljust(9)} "
+                        f"{coda_dur} {amp} {period}"
+                        f" # {phase.ljust(6)} {'None'.ljust(4)} {'OMP'.ljust(9)} {'None'.ljust(4)}\n"
+                    )
+                    if phase == 'P':
+                        n_picks_p += 1
+                    else:
+                        n_picks_s += 1
 
             f.write('\n')
 
@@ -291,11 +305,15 @@ def write_catalog_to_obs(parameters, log_dir=None):
     logger.info(f"Events skipped (invalid datetime)     : {n_skipped_invalid}")
     logger.info(f"P picks written                       : {n_picks_p}")
     logger.info(f"S picks written                       : {n_picks_s}")
-    logger.info(f"Picks skipped (quality filter)        : {n_skipped_quality}")
-    logger.info(f"Picks skipped (missing P second)      : {n_skipped_miss_p}")
-    logger.info(f"Picks skipped (missing S second)      : {n_skipped_miss_s}")
+    logger.info(f"P dropped (quality digit 4)           : {n_drop_quality_p}")
+    logger.info(f"S dropped (quality digit 4)           : {n_drop_quality_s}")
+    logger.info(f"P dropped (missing/unreadable time)   : {n_drop_time_p}")
+    logger.info(f"S dropped (unreadable time)           : {n_drop_time_s}")
+    logger.info(f"Arrivals dropped (half S-P pair)      : {n_drop_half_pair}")
+    logger.info(f"Arrivals with an off-scale digit      : {n_unknown_digit}")
     logger.info(f"Output: {parameters.save_name}")
-    return {'output': parameters.save_name}
+    return {'output': parameters.save_name, 'n_events': n_events,
+            'n_picks_p': n_picks_p, 'n_picks_s': n_picks_s}
 
 
 # ---------------------------------------------------------------------------
