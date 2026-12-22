@@ -139,7 +139,9 @@ def _test_paths(test_dir):
 # ---------------------------------------------------------------------------
 
 RUN_NAME   = 'ssst_run1'            # identifier of this SSST campaign
-CHAR_DISTS = [9999, 50, 15, 5, 1]   # smoothing schedule (km); first huge = static
+CHAR_DISTS = [9999, 50, 15, 5]      # smoothing schedule (km); first huge = static.
+                                    # The 15 Oct 2026 run also had L = 1 km; dropped for the
+                                    # final catalog (D4.2 v3, Sect. 2.5)
 VPVS       = -9.99                  # -9.99 = use the real S travel-time grids
 
 NLLOC_CORES    = 4                  # parallel NLLoc chunks per iteration

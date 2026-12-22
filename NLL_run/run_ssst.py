@@ -92,7 +92,7 @@ class SSSTRunParams:
     ssstModelName: str = None    # output subdir name (default: <model>_SSST)
 
     # SSST smoothing schedule (km); len(charDists) SSST iterations + 1 final
-    charDists: list  = field(default_factory=lambda: [9999, 50, 15, 5, 1])
+    charDists: list  = field(default_factory=lambda: [9999, 50, 15, 5])
     vpvs:      float = -9.99     # LOCMETH VpVsRatio, iteration 0 (-9.99 = real S grids)
     vpvsIter:  float = -9.99     # LOCMETH VpVsRatio once corrections are active
 
