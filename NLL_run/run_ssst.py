@@ -29,7 +29,7 @@ of relying on PATH. build_grids() prepares the initial P and S grids
 Usage
 -----
     python NLL_run/run_ssst.py \\
-        --run-name ssst_run1 --project-name Pyrenees_1 --model Pyrenees_1 \\
+        --run-name ssst_run2 --project-name Pyrenees_1 --model Pyrenees_1 \\
         --catalog GLOBAL_1 \\
         --control-nll  run/ssst/run_1_NLL.in \\
         --control-ssst run/ssst/run_1_SSST.in \\

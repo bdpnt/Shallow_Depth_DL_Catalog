@@ -636,8 +636,8 @@ def main():
                     'map panel + vertical section along the widest horizontal direction.')
     parser.add_argument('--ssst-root', default=os.path.join(_PROJECT_ROOT, 'run', 'ssst_loc'),
                         help='Root folder containing <run-name>/Pyrenees_<zone>_SSST/...')
-    parser.add_argument('--run-name', default='ssst_run1',
-                        help='SSST campaign name (default: ssst_run1)')
+    parser.add_argument('--run-name', default='ssst_run2',
+                        help='SSST campaign name (default: ssst_run2)')
     parser.add_argument('--result-csv', default=os.path.join(_PROJECT_ROOT, 'RESULT', 'SSST_result.csv'),
                         help='Merged catalog used for --lat/--lon/--date search')
     parser.add_argument('--event-id', help='Event publicId (requires --zone)')

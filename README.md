@@ -499,6 +499,8 @@ Latitude and longitude are deliberately absent from the 1-D grid: a 1-D latitude
 
 **Test runs.** `python run_SSST.py --zones 6 --test-dir DIR` writes every output under `DIR`, which must lie outside the repository, and merges only the zones of that call; the repository is only read. `--bulletin FILE` replaces `obs/NLL_result_augmented.obs` as the input, in any mode.
 
+**Run name.** `RUN_NAME` is `ssst_run2`; the October 2026 run is `ssst_run1` (`--run-name ssst_run1` makes the figure scripts read it). Give each new campaign its own name: nothing clears the old `loc_ssst_corr<i>/` folders, and the PDF metrics are read from the highest one.
+
 The campaign configuration (`RUN_NAME`, `CHAR_DISTS`, `VPVS`, core counts, `LSPHSTAT` — whose `NRdgsMin` doubles as the NLLoc min-phases threshold, read back from the generated Loc2ssst control so the two selections cannot diverge) lives at the top of `run_SSST.py`. Per-zone run journals are written to `run/ssst/log/`; intermediate location outputs (`loc_ssst_corr<i>/`) are deletable after validation (each journal ends with the ready-to-paste commands), and the chunk directories of each iteration are deleted automatically after each merge.
 
 ---

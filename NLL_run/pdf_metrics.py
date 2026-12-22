@@ -44,9 +44,9 @@ never cost the metrics.
 
 Usage
 -----
-    python NLL_run/pdf_metrics.py --run-name ssst_run1
-    python NLL_run/pdf_metrics.py --run-name ssst_run1 --output /tmp/annotated.csv
-    python NLL_run/pdf_metrics.py --run-name ssst_run1 --figures false
+    python NLL_run/pdf_metrics.py --run-name ssst_run2
+    python NLL_run/pdf_metrics.py --run-name ssst_run2 --output /tmp/annotated.csv
+    python NLL_run/pdf_metrics.py --run-name ssst_run2 --figures false
 """
 
 import argparse
@@ -1112,6 +1112,9 @@ def compute_metrics(params):
     index = build_scat_index(params.ssst_root, params.run_name, params.zones)
     logger.info(f'Indexed {len(index)} scatter clouds across {len(params.zones)} zones')
     print(f'Indexed {len(index)} scatter clouds')
+    if not index:      # wrong run name: writing would blank the CSV's metrics
+        raise FileNotFoundError(f'no scatter cloud for run {params.run_name!r} under '
+                                f'{params.ssst_root} - {params.result_csv} left unchanged')
 
     # eta is measured against the reported depth and its uncertainty: the
     # expectation (expect_z, = depth since SAVE_NLLOC_EXPECTATION) and true_erz
@@ -1189,8 +1192,8 @@ def main():
     parser = argparse.ArgumentParser(
         description='Append location-PDF quality metrics (C68, Psi, eta) '
                     'to a merged NLLoc result CSV, and save their diagnostic figures.')
-    parser.add_argument('--run-name', default='ssst_run1',
-                        help='SSST campaign name (default: ssst_run1)')
+    parser.add_argument('--run-name', default='ssst_run2',
+                        help='SSST campaign name (default: ssst_run2)')
     parser.add_argument('--result-csv',
                         default=os.path.join(_PROJECT_ROOT, 'RESULT', 'SSST_result.csv'),
                         help='Merged catalog to annotate (default: RESULT/SSST_result.csv)')

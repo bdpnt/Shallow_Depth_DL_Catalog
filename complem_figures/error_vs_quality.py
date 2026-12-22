@@ -26,7 +26,7 @@ Usage
 -----
     python complem_figures/error_vs_quality.py \\
         --csv RESULT/SSST_result.csv \\
-        --output complem_figures/pdf_metrics/ssst_run1_error_vs_quality.png
+        --output complem_figures/pdf_metrics/ssst_run2_error_vs_quality.png
 """
 
 import argparse
@@ -228,7 +228,7 @@ def generate_figure(parameters):
 
     if not parameters.figSave:
         parameters.figSave = os.path.join(_MODULE_DIR, 'pdf_metrics',
-                                          'ssst_run1_error_vs_quality.png')
+                                          'ssst_run2_error_vs_quality.png')
     base, _ = os.path.splitext(parameters.figSave)
     outputs = []
     for path in (f'{base}.png', f'{base}.pdf'):
@@ -246,7 +246,7 @@ def main():
     parser.add_argument('--csv', default='RESULT/SSST_result.csv',
                         help='result CSV annotated by NLL_run/pdf_metrics.py (default: %(default)s)')
     parser.add_argument('--output', default=None,
-                        help='default: complem_figures/pdf_metrics/ssst_run1_error_vs_quality.png')
+                        help='default: complem_figures/pdf_metrics/ssst_run2_error_vs_quality.png')
     parser.add_argument('--predictors', default=','.join(_DEFAULT_PREDICTORS),
                         help='comma-separated columns, one panel each '
                              f'(default: %(default)s; also Psi, eta)')

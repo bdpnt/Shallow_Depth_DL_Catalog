@@ -184,7 +184,7 @@ _SPREAD_MIN_N  = 20     # events in the window below which a cell is left blank
 
 @dataclass
 class SsstCorrParams:
-    run_name:  str   = 'ssst_run1'
+    run_name:  str   = 'ssst_run2'
     ssst_root: str   = _DEFAULT_SSST
     cache_dir: str   = _DEFAULT_CACHE
     fig_dir:   str   = _DEFAULT_FIG_DIR
@@ -1158,7 +1158,7 @@ def _setup_logger(verbose=True):
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--run-name', default='ssst_run1')
+    p.add_argument('--run-name', default='ssst_run2')
     p.add_argument('--zones', default=None,
                    help='comma-separated zone list (default: all six)')
     p.add_argument('--min-picks', type=int, default=100,

@@ -18,7 +18,7 @@ expected, not a bug; only extreme outliers stay visually distinct.
 Usage
 -----
     python complem_figures/ssst_evolution.py \\
-        --run-name ssst_run1 \\
+        --run-name ssst_run2 \\
         --zones 1 2 3 4 5 6 \\
         --output-dir complem_figures/ssst_evolution/
 """
@@ -72,7 +72,7 @@ def _load_zone_steps(ssst_root, run_name, zone_key):
     Parameters
     ----------
     ssst_root : str — path to run/ssst_loc
-    run_name  : str — campaign name (e.g. 'ssst_run1')
+    run_name  : str — campaign name (e.g. 'ssst_run2')
     zone_key  : str — zone key (e.g. '1')
 
     Returns
@@ -245,8 +245,8 @@ def main():
     )
     parser.add_argument('--ssst-root', default=os.path.join(_PROJECT_ROOT, 'run', 'ssst_loc'),
                         help='Root folder containing <run-name>/Pyrenees_<zone>_SSST/...')
-    parser.add_argument('--run-name', default='ssst_run1',
-                        help='SSST campaign name (default: ssst_run1)')
+    parser.add_argument('--run-name', default='ssst_run2',
+                        help='SSST campaign name (default: ssst_run2)')
     parser.add_argument('--zones', nargs='+', default=['1', '2', '3', '4', '5', '6'],
                         help='Zone keys to plot (default: 1 2 3 4 5 6)')
     parser.add_argument('--output-dir', default=os.path.join(_MODULE_DIR, 'ssst_evolution'),
