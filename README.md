@@ -382,7 +382,7 @@ How much it matters, measured over the previous maximum-likelihood catalog (46 2
 | horizontal mode→mean offset | 0.12 km | 1.72 km | 88.9 km |
 | depth offset | 0.26 km | 2.72 km | 31.0 km |
 
-Small for most events, and that is the point: where the PDF is close to Gaussian the two estimates agree and the choice is immaterial. They separate where it is not — `dh / true_erh` against `Ψ` gives Spearman ρ = **−0.59**, so the mode drifts furthest from the mean, relative to the quoted error, precisely on the events whose PDF is least Gaussian and whose mode therefore means least.
+Small for most events, and that is the point: where the PDF is close to Gaussian the two estimates agree and the choice is immaterial. They separate where it is not — `dh / true_erh` against the former Ψ = exp(−J) (negentropy, removed since) gave Spearman ρ = **−0.59**, so the mode drifts furthest from the mean, relative to the quoted error, precisely on the events whose PDF is least Gaussian and whose mode therefore means least.
 
 The sharpest case is the top of the search grid, at −3 km. **789 events sat pinned exactly on that boundary**, and 3 116 fell in the −4..−2 km bin: an argmax over a truncated grid piles up against the edge, because the single highest cell can be the last one before the grid stops. No expectation is pinned there — the mean integrates over the whole density instead of picking its peak — and the bin drops to 816, with events placed above sea level falling from 14.1 % to 8.9 %. For a catalog built to study shallow seismicity, that spike was an artefact of the estimator, not a result.
 
@@ -437,7 +437,7 @@ Added picks receive the project's standard **0.05 s P / 0.15 s S**, i.e. machine
 **Script:** `run_SSST.py`
 **Modules:** `NLL_run/generate_ssst_runfiles.py`, `NLL_run/reformate_obs.py`, `NLL_run/run_ssst.py`
 
-Final relocation stage, run **after** `run_NLL.py` and `add_temp_picks.py`. It relocates the augmented catalog (`obs/NLL_result_augmented.obs`) with **Source-Specific Station Terms** (NonLinLoc's `Loc2ssst`): instead of the single static `LOCDELAY` correction per station of the NLL stage, each station/phase gets a 3-D correction grid, smoothed with a characteristic distance that shrinks over iterations (`CHAR_DISTS`, default `[9999, 50, 15, 5, 1]` km — the first, huge value is equivalent to static terms). Each iteration relocates the catalog with the previous iteration's corrected travel-time grids, then recomputes the corrections from the new residuals; a final NLLoc-only pass relocates the catalog with the last grids (saving oct-tree and fmamp output).
+Final relocation stage, run **after** `run_NLL.py` and `add_temp_picks.py`. It relocates the augmented catalog (`obs/NLL_result_augmented.obs`) with **Source-Specific Station Terms** (NonLinLoc's `Loc2ssst`): instead of the single static `LOCDELAY` correction per station of the NLL stage, each station/phase gets a 3-D correction grid, smoothed with a characteristic distance that shrinks over iterations (`CHAR_DISTS`, default `[9999, 50, 15, 5]` km — the first, huge value is equivalent to static terms; the 15 Oct 2026 run also had a last iteration at 1 km, dropped for the final catalog). Each iteration relocates the catalog with the previous iteration's corrected travel-time grids, then recomputes the corrections from the new residuals; a final NLLoc-only pass relocates the catalog with the last grids (saving oct-tree and fmamp output).
 
 Zones are processed **strictly sequentially** (Loc2ssst holds two full correction-grid buffers in RAM per instance), but everything inside a zone runs in parallel: the catalog is split round-robin across `NLLOC_CORES` concurrent NLLoc processes, and the station list across `LOC2SSST_CORES` concurrent Loc2ssst instances (a per-station split is exact — each station's correction depends only on its own residuals).
 
@@ -458,21 +458,21 @@ Every SSST iteration reports the expectation, not only the final relocation — 
 
 #### Location-PDF quality metrics — `NLL_run/pdf_metrics.py`
 
-Run automatically by `run_SSST.py` as its last step, once the merge and the rematch are done. It reads the per-event `.scat` scatter clouds of each zone's final SSST iteration, joins them to the merged catalog on `(source, publicId)`, rewrites `RESULT/SSST_result.csv` in place with eleven extra columns, and saves the diagnostic figures described below. Runtime is ~65 s for ~46 000 events (~50 s for the metrics, ~15 s for the figures).
+Run automatically by `run_SSST.py` as its last step, once the merge and the rematch are done. It reads the per-event `.scat` scatter clouds of each zone's final SSST iteration, joins them to the merged catalog on `(source, publicId)`, rewrites `RESULT/SSST_result.csv` in place with six extra columns (`ellipsoidVolume`, `n_scat`, `C68`, `C68_sigma_n`, `Psi`, `eta`), and saves the diagnostic figures described below. Runtime is ~65 s for ~46 000 events (~50 s for the metrics, ~15 s for the figures).
 
 The step is deliberately **non-fatal**: at that point the campaign's results are already written, so a metrics failure prints a warning instead of making a multi-hour run look like it failed. It is also idempotent — re-running replaces the columns rather than duplicating them — so it can be repeated standalone at any time, on any campaign.
 
-The metrics exist to decide **which events are trustworthy enough to keep**:
+The metrics exist to decide **which events' reported uncertainty can be trusted** (definitions: D4.2 v3, Sect. 3.2; thresholds in `NLL_run/quality_flags.py`):
 
-- **Ψ** (`Psi`, with `J = −ln Ψ`) — how much of the PDF's shape the confidence ellipsoid actually captures. `Ψ = 1` is an exactly Gaussian PDF; smaller means the true PDF is curved, clustered or heavy-tailed and the ellipsoid is a poor stand-in for it. Published as a quality indicator only: it says the ellipsoid is *wrong*, not whether it is too big or too small, so it never rejects an event on its own.
-- **C_68** (`C68`) — the fraction of the PDF actually inside the nominal one-sigma ellipsoid. This is the one metric that carries a direction, so it drives the keep/reject decision: `C_68 > 0.6827` means the quoted `ERH`/`ERZ` are **conservative** (safe — the true region is tighter than stated), while `C_68 < 0.6827` means they are **over-confident**, i.e. the location is less well constrained than the error bars claim.
-- **`dip_stat` / `dip_pval` / `dip_sep_km`** — Hartigan's dip test on the depth marginal, plus the width of its modal interval in km. A small p-value means the depth PDF has two competing solutions; `dip_sep_km` says how far apart they are. **Rejection requires both** — `dip_pval < 0.05` *and* `dip_sep_km > true_erz` — because the dip statistic is a vertical distance on the ECDF and is invariant under rescaling of the depth axis: modes 0.5 km apart and modes 50 km apart give the same statistic and the same p-value. Rejecting on the p-value alone therefore discards events whose bimodality is real but physically irrelevant, both modes sitting inside the quoted error where `depth ± true_erz` already covers them honestly. That is the common case here: among `p < 0.05` events the median modal interval is 0.59 × `true_erz`, and adding the separation term moves the reject count from 5 329 to 661. The threshold lives in `_DIP_SEP_ERZ_FACTOR`.
+- **C_68** (`C68`) — the fraction of the PDF samples inside the nominal one-sigma ellipsoid. `C_68 > 0.6827`: the quoted `ERH`/`ERZ` are **conservative**; `C_68 < 0.6827`: **over-confident**.
+- **Ψ** (`Psi`), the **standardized coverage deviation** `(C_68 − 0.6827) / C68_sigma_n`. `C_68` cannot be read on its own: the ellipsoid is fitted to the very samples being tested, so even a Gaussian cloud scatters around 0.6827, and not binomially (0.013 simulated vs 0.021 binomial at n ≈ 479). `C68_sigma_n` is that scatter, simulated from Gaussian clouds of the event's own sample count. **Flag: Ψ < −2.**
+- **η** (`eta`), the **secondary-peak ratio**. The depth samples are smoothed into a density `f` (0.05 km bins, Gaussian kernel σ = 0.5 km, cut at 4σ); η is the height of the highest peak of `f` outside `[z − ERZ, z + ERZ]` (`z = expect_z`, `ERZ = true_erz`) divided by the height of the highest peak. η = 0: no peak outside; η = 1: the most likely depth itself lies outside. **Flag: η ≥ 0.10**, calibrated in the report by injecting secondary maxima.
 
-`J` and `C_68` cannot be read on their own: the k-NN entropy estimator is biased in a sample-size-dependent way, and the `C_68` null spread is *not* binomial (μ and Σ are fitted on the very samples being tested, which suppresses the scatter — 0.013 simulated vs 0.021 binomial at n≈479). Each event therefore also carries `J_null_p95` and `C68_sigma_n`, simulated from Gaussian clouds of that event's own sample count, so a cut is a one-line comparison: `C68 < 0.6827 − 3·C68_sigma_n` (over-confident) or `J > J_null_p95` (non-Gaussian).
+> Both measure whether the reported uncertainty is **self-consistent**, not whether the location is **accurate**. Velocity-model error is a bias neither can see.
 
-> All three measure whether the reported uncertainty is **self-consistent**, not whether the location is **accurate**. Velocity-model error is a bias none of them can see: an event can score perfectly and still be systematically mislocated. Thresholds are not established values.
+On the 15 Oct 2026 run (D4.2 v3): 129 events with Ψ < −2 (0.3 %), 11 223 with η ≥ 0.10 (24 %, of which 998 with η = 1), 53 flagged by both. η follows the recording geometry (gap, arrivals, nearest station); Ψ does not.
 
-Observed over the current catalog: `C_68` is over-confident for only 0.1 % of events and conservative for 57 %, while the two-condition dip rule rejects 1.43 % (661 events; the p-value alone would reject 11.5 %). Both degrade monotonically with azimuthal gap (median Ψ 0.90 at gap < 90° falling to 0.17 above 270°) and with falling phase count — and so does the dip reject rate, which is what one expects if the events with genuinely far-apart depth modes are the poorly-constrained ones.
+Earlier versions computed a negentropy `J`, an `exp(−J)` also named `Psi`, its null `J_null_p95` and a Hartigan dip test (`dip_*`). They are removed; a re-run drops these columns from an old CSV so the old `exp(−J)` can never be read as the new Ψ.
 
 ##### Diagnostic figures
 
@@ -480,12 +480,13 @@ The same run writes four outputs to `complem_figures/pdf_metrics/`, which is wha
 
 | File | Answers |
 |------|---------|
-| `<run>_metrics_vs_quality.pdf` | How do Ψ, `C_68` and the dip statistic relate to the classical quality indicators? 3 metrics × depth, RMS, Nphs, Gap, Dist — hexbin density, median + IQR over equal-count bins of the indicator, and the Gaussian null of that same bin |
-| `<run>_gridmap.pdf` | Where in the Pyrenees is the reported uncertainty least trustworthy? Windowed-median lon/lat maps, 0.02° cells |
+| `<run>_metrics_vs_quality.pdf` | How do Ψ and η relate to the classical quality indicators? 2 metrics × depth, RMS, Nphs, Gap, Dist — hexbin density, median + IQR over equal-count bins of the indicator; Ψ row with its ±2 null band and the −2 flag, η row with the per-bin flag rate (right axis) |
+| `<run>_error_vs_quality.pdf` | The inverse view: ERH/ERZ (log) against RMS, Gap, Nphs, Dist, Ψ, η (ρ and ρ \| Nphs), plus a box panel kept vs flagged (Ψ < −2 or η ≥ 0.10) |
+| `<run>_gridmap.pdf` | Where in the Pyrenees is the reported uncertainty least trustworthy? Windowed lon/lat maps, 0.02° cells: median Ψ, Ψ flag rate, η flag rate |
 | `<run>_gridmap_depth.pdf` | Does that pattern change with depth? The same maps split into depth quartiles, colour scale shared across the slices of a row |
 | `<run>_voxels_<metric>.html` | Interactive lat/lon/depth cells for each metric (Plotly, self-contained) |
 
-Two details keep the figures honest when the catalog changes. The maps colour by `C68_z = (C_68 − 0.6827) / C68_sigma_n` instead of raw `C_68` — a cell median mixes events with different sample counts, and only the z-score puts them on a common scale — and the 1-D null overlays are computed per bin from the `J_null_p95` / `C68_sigma_n` of the events *in that bin*, so they bend by themselves if `n_scat` correlates with the indicator. Nothing is hardcoded from the near-constant `n_scat` of `ssst_run1`.
+Ψ is already null-normalized per event, so the maps and the 1-D panels compare events with different sample counts on one scale; nothing is hardcoded from the near-constant `n_scat` of `ssst_run1`.
 
 Latitude and longitude are deliberately absent from the 1-D grid: a 1-D latitude panel marginalizes over longitude and hides exactly the structure the maps are there to show.
 
@@ -507,12 +508,10 @@ The stage merges them on `publicId` (1:1 across 46 224 events) into **`RESULT/FI
 Every event is exported, each carrying a boolean **`pyr:usable`** flag plus the metrics behind it, so a consumer can filter without recomputing anything and can re-tune the cut without rerunning the stage.
 
 ```
-usable = (C68 − 0.6827) / C68_sigma_n ≥ −2   and   not dip_reject   and   metrics present
+usable = Ψ ≥ −2   and   η < 0.10   and   metrics present
 ```
 
-Measured on the current catalog: **45 415 usable / 809 unusable** — 661 `dip_bimodal`, 155 `c68_overconfident`, 4 `no_pdf_metrics` (11 events fail on two counts). The reason string is exported alongside the flag.
-
-Three things that rule deliberately does *not* do. **Ψ never rejects**: it is directionless, and 81 % of this catalog exceeds its own Gaussian null on `J`, so gating on it would discard 85 % of the events — it is exported as an indicator only. And the `C_68` cut is taken **against the simulated null, not against 0.6827**: with the median `C68_sigma_n ≈ 0.0124` the −2 σ cut sits at `C_68 < 0.658`, flagging ~160 events where a raw `C_68 < 0.6827` would flag thousands — the events in between are within sampling noise of perfect coverage. And **the dip p-value never rejects on its own**: it cannot see how far apart the modes are, so it is paired with `dip_sep_km > true_erz` (above), which is the difference between 661 events flagged and 5 329.
+On the 15 Oct 2026 run this flags 11 299 events (24 %): 11 223 `eta_secondary_peak`, 129 `psi_overconfident`, 53 both; events without metrics are `no_pdf_metrics`. The reason string is exported alongside the flag. The thresholds come from `NLL_run/quality_flags.py`, shared with `pdf_metrics.py` and the figure scripts. A flag does not by itself exclude an event: it says the reported uncertainties alone may not describe its location well (report, Sect. 3.2), so `pyr:usable` is a filter for uses that rely on those uncertainties, such as DL labels.
 
 Station codes are resolved back to real network/station names: the picks carry the project's unified code (`FR.0041`), which is matched against `alternate_code` in `GLOBAL_inventory.xml` and resolved by the pick's own date. 80 codes cover more than one station (near-duplicates merged within 20 m); 79 have disjoint epochs and resolve on the date alone. When several candidates cover the same date, the winner is the one the merge itself would keep — `station_priority()` from [§1](#1-station-inventory-fusion), so the permanent network wins and the **`XX` placeholder loses last** (this currently decides one code, `FR.0013` → `FR.MTHF`, 1 331 picks; it is logged). The export applies that ranking **after** the date, though, not instead of it: 79 of the 80 multi-station codes have disjoint epochs, so the pick's own date usually decides, and it should — a 2015 pick must not be named after a station installed in 2019. For 37 codes this means the name printed here and the member GTSRCE took coordinates from are different stations of the same group. They sit within 20 m of each other and, since the merge now shares elevations within a group, within 61 m in elevation.
 
@@ -531,10 +530,9 @@ Everything QuakeML has no element for goes into a custom namespace, `http://shal
 | Level | Field | Meaning |
 |-------|-------|---------|
 | event | `usable` | `true` / `false` — the rule above |
-| event | `rejectReason` | `''`, or `dip_bimodal` / `c68_overconfident` / `no_pdf_metrics`, comma-joined |
-| event | `Psi`, `J`, `C68`, `C68Z` | the quality metrics; `C68Z` is the null-normalized z-score the cut uses |
-| event | `JNullP95`, `C68SigmaN`, `nScat` | the per-event Gaussian null and the sample count backing it |
-| event | `dipStat`, `dipPval`, `dipSeparationKm`, `dipReject` | Hartigan's dip test on the depth marginal, the width of its modal interval in km, and the two-condition flag built from them |
+| event | `rejectReason` | `''`, or `psi_overconfident` / `eta_secondary_peak` / `no_pdf_metrics`, comma-joined |
+| event | `Psi`, `eta` | standardized coverage deviation and secondary-peak ratio, the two measures the rule uses |
+| event | `C68`, `C68SigmaN`, `nScat` | the raw coverage, its per-event Gaussian null scatter, and the sample count backing it |
 | event | `publicId`, `sourceZone` | the catalog's join key, and which NLL zone won the dedup |
 | origin | `locationEstimator` | `expectation` (preferred origin) or `maximum_likelihood` (secondary) |
 | origin | `pdfVolume`, `ellipsoidVolume` | the two volume measures, for direct comparison |
@@ -609,7 +607,7 @@ Each module can also be run standalone. Most figures are drawn at their printed 
 | `zone_map.py` | Overview map of the 6 NLL relocation zones, rebuilt from `run/nll_loc/GLOBAL_<N>/last.in` — so it needs stage 4 to have run, and raises otherwise |
 | `network_history.py` | Seismicity per year, stations per year and temporary deployments on one time axis |
 | `temporary_network_impact.py` | What the external picks of `add_temp_picks.py` added: phase-count timeline before/after, and distance to the nearest station |
-| `event_ranking.py` | Ranks events by pdfVolume/ellipsoidVolume change (NLL → SSST); flags multi-zone and zone-changed events; carries the PDF-quality columns (Ψ, C_68, dip test) when present; optional whole-region gridmap PDF |
+| `event_ranking.py` | Ranks events by pdfVolume/ellipsoidVolume change (NLL → SSST); flags multi-zone and zone-changed events; carries the PDF-quality columns (Ψ, η) when present; optional whole-region gridmap PDF |
 | `plot_pdf_cloud.py` | Interactive 3D Plotly visualization of one event's NLLoc PDF scatter-cloud across SSST iterations |
 | `plot_pdf_cloud_2d.py` | Static 2-D view of the same cloud for one iteration: map view and vertical section, with the projected confidence ellipsoid |
 | `ssst_evolution.py` | Per-zone plot of pdfVolume/EllipsoidLen3/RMS evolution across SSST iterations (convergence QC) |
@@ -699,7 +697,6 @@ Map modules apply a quality filter (erh ≤ 3 km, erv ≤ 3 km, gap ≤ 300°, r
 | `scikit-learn` | Regression diagnostics (R²) for magnitude models |
 | `matplotlib`, `seaborn` | Plotting |
 | `plotly` | Interactive 3D PDF-cloud visualization — `complem_figures/plot_pdf_cloud.py` |
-| `diptest` | Hartigan's dip test for depth multimodality — `NLL_run/pdf_metrics.py` |
 | `xarray` | Grid handling for cross-sections |
 | `pygmt` | Geographic maps |
 | `joblib` | Magnitude model serialization |
