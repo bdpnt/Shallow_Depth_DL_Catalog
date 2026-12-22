@@ -45,7 +45,7 @@ Figures and diagnostics: `complem_figures/` → `complem_figures.md` (and `ssst_
 - ⚠ Stage 3 — **Step 5 is interactive** — `find_and_merge_doubles` prompts per group, once per source catalog (6 times). Auto-merge only for pairs within 0.15 s / 10 km. Unlike §1 these choices *are* logged (kept/dropped bulletin IDs)
 - ⚠ **`build_global_bulletin.py` must not be re-run on already-processed bulletins.** `remap_picks_to_unified_codes` rewrites `obs/*.obs` **in place** and is not idempotent: on a second run it parses the already-substituted code (`FR.0041` → station name `0041`), finds no match, and **deletes the pick**. Remap and fusion take the six source bulletins as an explicit list (`_source_catalogs` in `build_global_bulletin.py`, whose order is the fusion order), so later-stage outputs left in `obs/` are never touched — but the six themselves must come fresh from stage 2
 - ⚠ **`add_temp_picks.py` is not re-runnable** against an existing `obs/NLL_result_augmented.obs` (each source matches against the previous output), and needs `temp_picks/pick_files/Pamplona_PN_picks.txt` from `../PhaseNet_Pamplona` first.
-- ⚠ Stage 1's elevation fill is the only step that reaches the network (~3 min); `--no-fill-elevations` skips it.
+- ⚠ Two stages reach the network: stage 2 (RESIF and ICGC downloads) and stage 1's EU-DEM elevation check (under a minute, queried before the prompts); `--no-dem` on `merge_station_inventories.py` skips it. Underground stations must be in `DEM_BLACKLIST`.
 
 > ⚠️ `python run_NLL.py` starts the full pipeline immediately: it rewrites `obs/GLOBAL.obs` in place, regenerates the zone `.obs`/`.in` files, and begins building travel-time grids. Its only option is `--decaff`; `--help` is safe.
 

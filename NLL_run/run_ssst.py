@@ -29,7 +29,7 @@ of relying on PATH. build_grids() prepares the initial P and S grids
 Usage
 -----
     python NLL_run/run_ssst.py \\
-        --run-name ssst_run1 --project-name Pyrenees_1 --model Pyrenees_1 \\
+        --run-name ssst_run2 --project-name Pyrenees_1 --model Pyrenees_1 \\
         --catalog GLOBAL_1 \\
         --control-nll  run/ssst/run_1_NLL.in \\
         --control-ssst run/ssst/run_1_SSST.in \\
@@ -777,7 +777,7 @@ def main():
                         help='Run journal path (default: <tmp-dir>/run_ssst.log)')
     parser.add_argument('--ssst-list',      default=None,
                         help='ssst.list path (default: <tmp-dir>/ssst.list)')
-    parser.add_argument('--char-dists',     default='9999,50,15,5,1',
+    parser.add_argument('--char-dists',     default='9999,50,15,5',
                         help='Comma-separated smoothing distances in km')
     parser.add_argument('--vpvs',           type=float, default=-9.99)
     parser.add_argument('--vpvs-iter',      type=float, default=-9.99)

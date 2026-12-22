@@ -16,7 +16,7 @@ The study area is too large for a single NLL run, so it is split into **6 geogra
 
 #### The NLL control file — what actually defines the catalog
 
-`NLL_run/generate_regional_runfiles.py:303-353` writes the whole control file as hardcoded literals. These values condition every hypocenter, so they are listed here rather than left buried:
+`NLL_run/generate_regional_runfiles.py:328-382` writes the whole control file as hardcoded literals. These values condition every hypocenter, so they are listed here rather than left buried:
 
 | Statement | Value | Note |
 |---|---|---|

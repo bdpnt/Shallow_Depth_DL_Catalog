@@ -45,6 +45,57 @@ def _get_elevation(lat, lng):
         return 0
 
 
+def get_elevations(points, retries=3):
+    """
+    Query EU-DEM 25 m (OpenTopoData) for many points, 100 per call.
+
+    The public API allows 1 call/s and 1 000 calls/day, so a whole inventory
+    (~2 150 stations) needs ~22 calls instead of ~2 150.
+
+    Parameters
+    ----------
+    points  : iterable[tuple[float, float]] — (latitude, longitude); duplicates are queried once
+    retries : int — further attempts per call before giving up (default: 3)
+
+    Returns
+    -------
+    dict[tuple[float, float], float or None]
+        Elevation in metres (0.1 m) per point; None outside the model (sea, no coverage).
+
+    Raises
+    ------
+    RuntimeError
+        When a call still fails after the retries. Unlike _get_elevation(), a failure is
+        never returned as 0: an exhausted quota must not pass for a missing value.
+    """
+    unique = sorted(set(points))
+    result = {}
+    for start in range(0, len(unique), 100):
+        chunk = unique[start:start + 100]
+        error = None
+        for attempt in range(retries + 1):
+            try:
+                response = requests.post(
+                    'https://api.opentopodata.org/v1/eudem25m', timeout=60,
+                    json={'locations': '|'.join(f'{lat:.6f},{lon:.6f}' for lat, lon in chunk),
+                          'interpolation': 'bilinear'})
+                response.raise_for_status()
+                values = [r['elevation'] for r in response.json()['results']]
+                if len(values) != len(chunk):
+                    raise ValueError(f'{len(values)} values for {len(chunk)} points')
+                break
+            except (requests.RequestException, KeyError, ValueError) as e:
+                error = e
+                if attempt < retries:
+                    time.sleep(5)
+        else:
+            raise RuntimeError(f'EU-DEM lookup failed (OpenTopoData): {error}')
+        result.update((point, None if value is None else round(value, 1))
+                      for point, value in zip(chunk, values))
+        time.sleep(1.1)  # avoid rate limiting
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------

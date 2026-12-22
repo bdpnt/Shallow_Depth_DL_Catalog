@@ -17,7 +17,7 @@ Ten external datasets are ingested, **in a fixed order that encodes precedence**
 
 Added picks get the project's standard **0.05 s P / 0.15 s S** — i.e. machine picks are given the same declared precision as manual readings, and the available `phase_score` is not used to modulate it.
 
-The travel-time bands come from the **same velocity model as NonLinLoc**, as Pyrocko `.nd` files, perturbed **±5 %** and enveloped over source depths 0 and 30 km. The two copies of the model are maintained separately and nothing checks that they still agree.
+The travel-time bands come from the **`Pyrenees_1D` nodes of the NonLinLoc model**, as Pyrocko `.nd` files, perturbed **±5 %** and enveloped over source depths 0 and 30 km. In the `.nd` files the nodes are joined by linear gradients (constant below 11 km, no Moho), whereas NonLinLoc uses constant layers: the bands differ by up to ~0.3 s (P) and ~0.55 s (S). Keep the gradients: `cake`'s `p,P,s,S` phases hold no head waves, so constant layers would give late first arrivals. The files are gitignored; they were lost and rebuilt on 2026-12-22 (`cake` reproduces `tables_Pyr.csv` exactly). The two copies of the model are maintained separately and nothing checks that they still agree.
 
 | Script | Role |
 |--------|------|

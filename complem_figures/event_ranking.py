@@ -16,8 +16,8 @@ no relief, cells at 0.9 alpha as before).
 
 Usage
 -----
-    python complem_figures/event_ranking.py --run-name ssst_run1
-    python complem_figures/event_ranking.py --run-name ssst_run1 --figures true
+    python complem_figures/event_ranking.py --run-name ssst_run2
+    python complem_figures/event_ranking.py --run-name ssst_run2 --figures true
 """
 
 import argparse
@@ -452,8 +452,8 @@ def main():
     parser = argparse.ArgumentParser(
         description='Rank events by pdfVolume improvement between the NLL and SSST relocation stages.'
     )
-    parser.add_argument('--run-name', default='ssst_run1',
-                        help='SSST campaign name (default: ssst_run1)')
+    parser.add_argument('--run-name', default='ssst_run2',
+                        help='SSST campaign name (default: ssst_run2)')
     parser.add_argument('--nll-result-csv', default=os.path.join(_PROJECT_ROOT, 'RESULT', 'NLL_result.csv'),
                         help='Pre-SSST merged catalog (default: RESULT/NLL_result.csv)')
     parser.add_argument('--ssst-result-csv', default=os.path.join(_PROJECT_ROOT, 'RESULT', 'SSST_result.csv'),
