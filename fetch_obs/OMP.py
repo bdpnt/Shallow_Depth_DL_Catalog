@@ -71,8 +71,7 @@ def _open_catalog(file_name):
 
 def _format_arrival_datetime(arrival):
     """Return (date, hours, seconds) strings formatted for the .obs bulletin."""
-    ms_str  = str(arrival.microsecond)
-    ms_str  = ms_str.zfill(3) if len(ms_str) < 3 else ms_str[:3]
+    ms_str  = f'{arrival.microsecond // 1000:03d}'
     date    = f'{arrival.year:04d}{arrival.month:02d}{arrival.day:02d}'
     hours   = f'{arrival.hour:02d}{arrival.minute:02d}'
     seconds = f'{arrival.second:02d}.{ms_str}'
