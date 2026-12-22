@@ -20,9 +20,10 @@ paths:
 
 ### Location-PDF quality columns (`RESULT/SSST_result.csv` only)
 Added by `NLL_run/pdf_metrics.py` from the `.scat` scatter clouds.
-- `J` / `Psi` — negentropy `KL(p ‖ N(μ,Σ))` in nats and `Psi = exp(-J)`, the effective-volume ratio. `Psi = 1` is exactly Gaussian. **Directionless — never a rejection criterion on its own.**
-- `C68` — posterior mass inside the nominal one-sigma ellipsoid (`chi2.ppf(0.6827, 3) = 3.5267`, not `chi2.ppf(0.68, 3)`). The only directional metric, so it drives keep/reject: `> 0.6827` conservative (safe), `< 0.6827` over-confident.
-- `dip_stat` / `dip_pval` / `dip_sep_km` / `dip_reject` — Hartigan's dip test on the depth marginal, computed at a common subsample of 400 so p-values are comparable across events. `dip_sep_km` is the width of Hartigan's modal interval, i.e. how far apart the competing depths are. **`dip_reject` needs both conditions**: `dip_pval < 0.05` **and** `dip_sep_km > true_erz`. The dip statistic is a vertical distance on the ECDF and is invariant under rescaling of the depth axis, so it registers that a second mode exists but never how far away — on its own it discards events whose bimodality is real but sits entirely inside the quoted error, where `depth ± true_erz` already covers both modes. Requiring the separation term moves the count 5 329 → 661. The threshold is `_DIP_SEP_ERZ_FACTOR` in `pdf_metrics.py`; at 2.0 it would be vacuous (the `dip_sep_km`/`true_erz` ratio tops out at 2.24 over this catalog).
-- `J_null_p95` / `C68_sigma_n` — per-event n-matched Gaussian nulls. **`J` and `C68` are uninterpretable without them**: the k-NN estimator bias depends on n, and the `C68` null spread is not binomial (μ/Σ are fitted on the samples being tested).
+- `C68` — posterior mass inside the nominal one-sigma ellipsoid (`chi2.ppf(0.6827, 3) = 3.5267`, not `chi2.ppf(0.68, 3)`): `> 0.6827` conservative, `< 0.6827` over-confident.
+- `C68_sigma_n` — per-event n-matched Gaussian null scatter of `C68` (not binomial: μ/Σ are fitted on the samples being tested).
+- `Psi` — **standardized coverage deviation** `(C68 − 0.6827) / C68_sigma_n`; flagged when `< −2`. ⚠ A CSV written before the final campaign has an `exp(−J)` (negentropy) under the same name `Psi` — rerunning `pdf_metrics.py` replaces it.
+- `eta` — **secondary-peak ratio**: highest peak of the smoothed depth density (0.05 km bins, Gaussian σ 0.5 km cut at 4σ) outside `expect_z ± true_erz`, over the highest peak; 0 none outside, 1 the most likely depth itself outside; flagged when `≥ 0.10`.
+- Removed (final campaign): `J`, the old `Psi = exp(−J)`, `J_null_p95`, `dip_stat`, `dip_pval`, `dip_sep_km`, `dip_reject`. `pdf_metrics.LEGACY_COLUMNS` drops them on a re-run.
 - `n_scat` — sample count backing every metric above.
 - These measure **consistency, not accuracy** — velocity-model bias is invisible to all of them.

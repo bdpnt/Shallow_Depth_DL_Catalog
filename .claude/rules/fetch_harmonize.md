@@ -7,6 +7,7 @@ paths:
   - "complem_figures/magnitude_regression.py"
   - "complem_figures/aoi_map.py"
   - "complem_figures/source_depth_maps.py"
+  - "complem_figures/ign_ldg_full_comparison.py"
 ---
 
 # Stages 2–3 — Catalog Fetching & Harmonization
@@ -18,7 +19,7 @@ paths:
 - 75 926 events / 1 784 332 picks total. RESIF/ICGC/IGN/LDG cover **2020–2025 only**; the whole 1978–2019 record comes from OMP, so the catalog is not homogeneous in source composition across time
 - Only **manual** P/S picks are kept (RESIF `evaluation_mode`, IGN/ICGC GSE2 `m__`). An event with no magnitude of the expected type is dropped entirely, picks included
 - LDG's export dates **93 picks (77 events) one day after their event** with the right hour/minute/second (LDG's own residual stays small); `fetch_obs/LDG.py` moves any pick lying 1 day ± 300 s after its origin back one day and logs the count
-- Pick uncertainty is **assigned, not measured** — no source publishes it: **0.05 s for P, 0.15 s for S**, reused as `LOCQUAL2ERR` in §4. OMP is the exception: 0.05 s normally / 0.10 s when flagged, **for P and S alike**
+- Pick uncertainty is **assigned, not measured** — no source publishes it: **0.05 s for P, 0.15 s for S**, reused as `LOCQUAL2ERR` in §4. OMP is the exception (`fetch_obs/OMP.py`, since the final campaign): each quality digit acts on its own phase — P 0.05 s (0–1) / 0.10 s (2–3), S 0.15 s (0–2) / 0.30 s (3), digit 4 drops that phase only (P = 4 lines keep their S: 42 034 S recovered), off-scale/missing digit → largest kept value, missing time → that phase only; P = 9 / LARF S−P pairs (`*`) written only when both phases are kept. Gives 384 056 P at 0.05 / 17 616 at 0.10 and 70 053 S at 0.15 / 346 127 at 0.30 over the two `.mag` files (before: 0.05/0.10 s for P and S alike, S ≥ 3 also raised P, P = 4 dropped the line)
 
 ### 3. Catalog Harmonization
 - Script: `build_global_bulletin.py` → calls modules in `global_obs/`

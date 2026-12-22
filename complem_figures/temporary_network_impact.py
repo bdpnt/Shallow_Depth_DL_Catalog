@@ -24,6 +24,9 @@ Two figures are produced from a single pass over each bulletin:
                                event to its closest recording station, before and
                                after. Left panel all events, right panel restricted
                                to the events that actually gained picks.
+                               With --gained-only: the right panel alone, no
+                               title, as nearest_station_distance_gained.png/.pdf
+                               (D4.2 Fig. 2.8).
 
 Station coordinates are read from the NonLinLoc GTSRCE files, i.e. the exact
 positions NLLoc itself located with. The resulting minimum distance reproduces
@@ -38,6 +41,7 @@ Usage
     # Only one of the two figures
     python complem_figures/temporary_network_impact.py --product timeline
     python complem_figures/temporary_network_impact.py --product distance
+    python complem_figures/temporary_network_impact.py --product distance --gained-only
 
     # Widen the time bin, and clip the distance axis harder
     python complem_figures/temporary_network_impact.py \\
@@ -102,6 +106,7 @@ class TempNetworkImpactParams:
     width_cm:      float = 16.0    # timeline: printed width (cm)
     height_cm:     float = 5.0     # timeline: printed height (cm)
     tags:          tuple = ('a', 'b')   # timeline: strip tags; (None, None) for none
+    gained_only:   bool  = False   # distance: single panel, events that gained picks only
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +388,45 @@ def _plot_distance(merged, output_path, parameters):
     return output_path
 
 
+def _plot_distance_gained(merged, output_path, parameters):
+    """
+    Single-panel version of `_plot_distance` for the events that gained picks:
+    no title, no legend (the colour key and the numbers belong to the caption,
+    D4.2 Fig. 2.8). Writes `output_path` (.png, 300 dpi) and the matching .pdf.
+    """
+    sns.set_theme()
+
+    bins   = np.arange(0.0, parameters.max_distance + parameters.distance_bin,
+                       parameters.distance_bin)
+    gained = merged[merged['n_phases_after'] > merged['n_phases_before']]
+    before = gained['min_dist_km_before'].to_numpy()
+    after  = gained['min_dist_km_after'].to_numpy()
+
+    fig, axis = plt.subplots(figsize=(7, 5), layout='constrained')
+    for values, colour in ((before, _COLOR_BEFORE), (after, _COLOR_AFTER)):
+        drawn = np.clip(values, None, bins[-1])   # fold the tail into the last bin
+        axis.hist(drawn, bins=bins, histtype='stepfilled', color=colour, alpha=0.55, lw=0, zorder=2)
+        axis.hist(drawn, bins=bins, histtype='step', color=colour, lw=1.2, zorder=3)
+        axis.axvline(np.median(values), color=colour, ls='--', lw=1.3, zorder=4)
+    axis.set_xlim(0, parameters.max_distance)
+    axis.set_xlabel('Closest station distance (km)', fontsize=14)
+    axis.set_ylabel('Number of events', fontsize=14)
+    axis.tick_params(labelsize=12)
+
+    closer = 100.0 * (after < before - 1e-3).mean()
+    print(f'Gained picks     : {len(gained)} events ({100.0 * len(gained) / len(merged):.1f} %), '
+          f'closer station for {closer:.1f} %, median {np.median(before):.2f} -> {np.median(after):.2f} km')
+
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    base, _ = os.path.splitext(output_path)
+    for ext in ('png', 'pdf'):
+        fig.savefig(f'{base}.{ext}', dpi=300)
+    plt.close(fig)
+
+    print(f'Figure saved @ {base}.png/.pdf')
+    return f'{base}.png'
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -434,9 +478,14 @@ def generate_figures(parameters):
             before, after,
             os.path.join(output_dir, 'phase_count_timeline.png'), parameters)
     if parameters.product in ('both', 'distance'):
-        outputs.append(_plot_distance(
-            merged,
-            os.path.join(output_dir, 'nearest_station_distance.pdf'), parameters))
+        if parameters.gained_only:
+            outputs.append(_plot_distance_gained(
+                merged,
+                os.path.join(output_dir, 'nearest_station_distance_gained.png'), parameters))
+        else:
+            outputs.append(_plot_distance(
+                merged,
+                os.path.join(output_dir, 'nearest_station_distance.pdf'), parameters))
 
     return {
         'output':             outputs,
@@ -485,6 +534,9 @@ def main():
                         help='Timeline printed height in cm (default: 5)')
     parser.add_argument('--no-tags',       action='store_true',
                         help='Omit the "a" / "b" tags of the timeline strips')
+    parser.add_argument('--gained-only',   action='store_true',
+                        help='Distance figure: one panel, events that gained picks only, '
+                             'no title (nearest_station_distance_gained.png/.pdf; D4.2 Fig. 2.8)')
     args = parser.parse_args()
 
     generate_figures(TempNetworkImpactParams(
@@ -501,6 +553,7 @@ def main():
         width_cm      = args.width_cm,
         height_cm     = args.height_cm,
         tags          = (None, None) if args.no_tags else ('a', 'b'),
+        gained_only   = args.gained_only,
     ))
 
 

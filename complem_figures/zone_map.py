@@ -260,6 +260,8 @@ def generate_figure(parameters):
         fig.colorbar(position='JBC+e',   # end triangles: pink above sea level, black deeper
                      frame=['a5f5+lDepth (km)'])
 
+    with pg.config(FONT_ANNOT_PRIMARY='9p', FONT_LABEL='9p', MAP_SCALE_HEIGHT='4p'):
+        fig.basemap(map_scale='jBL+w50k+o0.5c/0.6c')   # plain bar, no box (KV-171)
     os.makedirs(os.path.dirname(parameters.figSave), exist_ok=True)
     fig.savefig(parameters.figSave, dpi=300)
 

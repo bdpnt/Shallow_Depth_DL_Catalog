@@ -35,8 +35,8 @@ Figures and diagnostics: `complem_figures/` → `complem_figures.md` (and `ssst_
 - Python coding conventions (module layout, logging, public API + CLI, return dicts): `.claude/rules/python_patterns.md`, loaded when any `.py` file is touched.
 - `PUBLIC_ID PYRENEES_%06d`, assigned in stage 3 in chronological order, is the join key of every later stage.
 - **Published hypocentres are the location-PDF expectation, not the maximum-likelihood point** (`LOCHYPOUT ... SAVE_NLLOC_EXPECTATION`): `latitude`/`longitude`/`depth` in `RESULT/*.csv` equal `expect_*`, and RMS/Gap/Dist/origin time are re-evaluated there. The ML point is kept as `maxlike_*`. Every `complem_figures` reader defaults to the expectation; `--solution maxlike` switches.
-- Pick uncertainty is assigned, not measured: **0.05 s P / 0.15 s S** everywhere (fetch, `LOCQUAL2ERR`, added picks).
-- `pyr:usable` = `(C68 − 0.6827)/C68_sigma_n ≥ −2` **and** `not dip_reject` **and** metrics present. Ψ never rejects.
+- Pick uncertainty is assigned, not measured: **0.05 s P / 0.15 s S** everywhere (fetch, `LOCQUAL2ERR`, added picks), except OMP, whose quality digits set it per phase (P 0.05/0.10 s, S 0.15/0.30 s, digit 4 dropped; `fetch_obs/OMP.py`).
+- `pyr:usable` = `Ψ ≥ −2` **and** `η < 0.10` **and** metrics present — Ψ = `(C68 − 0.6827)/C68_sigma_n` (standardized coverage deviation), η = secondary-peak ratio (D4.2 v3 Sect. 3.2); thresholds in `NLL_run/quality_flags.py`, the single definition for `pdf_metrics.py`, `export_quakeml.py` and the figures.
 - `station_priority()` (stage 1) is the single rule for picking a co-located group's representative everywhere.
 - The 1-D velocity model `Pyrenees_1D` exists twice (NLL control file and `temp_picks/models/*.nd`); nothing checks they agree.
 
@@ -53,7 +53,7 @@ Figures and diagnostics: `complem_figures/` → `complem_figures.md` (and `ssst_
 
 > **Environments**: `seisbench_env` is the project default — the whole pipeline (`build_global_inventory.py` → `run_SSST.py`) runs in it unprefixed. `pygmt_env` is the only exception, for the modules importing PyGMT or `xarray`.
 > - `seisbench_env` → `generate_complem_figures.py` (Gutenberg-Richter, depth maps, error maps)
-> - `pygmt_env`     → `generate_complem_maps.py` (event maps for each zone and final catalog), `cross_section.py`, `cross_section_panels.py`, `profile_location_map.py`, `aoi_map.py`, `source_depth_maps.py`, `station_map.py`, and the two `build_global_bulletin.py` steps it launches itself via `conda run` (`filter_events_by_aoi.py`, `plot_global_catalog_map.py`)
+> - `pygmt_env`     → `generate_complem_maps.py` (event maps for each zone and final catalog), `cross_section.py`, `cross_section_panels.py`, `profile_location_map.py`, `aoi_map.py`, `source_depth_maps.py`, `ign_ldg_full_comparison.py`, `station_map.py`, and the two `build_global_bulletin.py` steps it launches itself via `conda run` (`filter_events_by_aoi.py`, `plot_global_catalog_map.py`)
 >
 > ⚠ **In Claude's shell, `conda run -n pygmt_env python` resolves to `seisbench_env`'s Python** (`which python` → `/opt/miniconda3/envs/seisbench_env/bin/python`) and fails with `No module named 'pygmt'`. Call the interpreter by path instead: `/opt/miniconda3/envs/pygmt_env/bin/python <script>`. Not checked in the user's own terminal, nor for the `conda run` calls inside `build_global_bulletin.py`.
 

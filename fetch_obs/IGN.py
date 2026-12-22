@@ -17,7 +17,7 @@ import argparse
 import logging
 import os
 from dataclasses import dataclass
-from datetime import datetime as dt
+from datetime import datetime as dt, timedelta
 
 from obspy import UTCDateTime
 
@@ -76,6 +76,11 @@ def _open_catalog(file_name):
         lines = f.readlines()
     logger.info(f"Catalog loaded: {file_name} ({len(lines)} lines)")
     return lines
+
+
+def _next_day(year, month, day):
+    """'YYYYMMDD' of the day after year-month-day (month and year roll over)."""
+    return (dt(int(year), int(month), int(day)) + timedelta(days=1)).strftime('%Y%m%d')
 
 
 # ---------------------------------------------------------------------------
@@ -182,9 +187,8 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
                 code       = (network + '.' + station).ljust(9)
                 phase_type = phase[0].ljust(6)
-                if ev_hour == '23' and hr == '00':
-                    phase_day = str(int(day.lstrip('0')) + 1).ljust(2)
-                    date = year + month + phase_day
+                if ev_hour == '23' and hr == '00':   # pick after midnight: next calendar day
+                    date = _next_day(year, month, day)
                 else:
                     date = year + month + day
                 hours   = hr + mn

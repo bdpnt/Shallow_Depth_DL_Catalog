@@ -36,39 +36,32 @@ this arrangement removes.
 
 Usability rule
 --------------
-An event is unusable when its location PDF cannot be trusted:
+An event is unusable when its location PDF cannot be trusted. The two
+measures are those of D4.2 (v3, Sect. 3.2), computed by NLL_run/pdf_metrics.py;
+the thresholds PSI_FLAG and ETA_FLAG come from NLL_run/quality_flags.py, shared
+with pdf_metrics and the figures so they can never disagree:
 
-  c68_overconfident   (C68 - 0.6827) / C68_sigma_n < -2, i.e. the posterior mass
-                      inside the nominal one-sigma ellipsoid falls short by more than
-                      two null sigmas -> the reported ERH/ERZ are over-confident
-  dip_bimodal         Hartigan's dip test rejects unimodality of the depth
-                      marginal AND the modal interval is wider than true_erz
-                      -> two competing depths, too far apart for the quoted
-                      error to cover, so no defensible scalar depth
+  psi_overconfident   Psi = (C68 - 0.6827) / C68_sigma_n < -2: the posterior mass
+                      inside the nominal one-sigma ellipsoid falls short by more
+                      than two null sigmas -> the reported ERH/ERZ are too small
+  eta_secondary_peak  eta >= 0.10: a peak of the smoothed depth density lying
+                      outside [z - ERZ, z + ERZ] reaches at least 10 % of the
+                      highest peak -> the reported depth uncertainty does not
+                      cover all the main maxima
   no_pdf_metrics      the event has no .scat cloud, so nothing can be said
 
-Psi (and its underlying negentropy J) is exported but deliberately never used to
-reject: it is directionless. A tight, curved, perfectly informative PDF scores as
-badly as a diffuse one, and 81% of this catalog exceeds its own Gaussian null on
-J -- gating on it would discard 85% of the events.
+Why Psi and not C68 against 0.6827 directly: the one-sigma ellipsoid is fitted to
+the very samples whose coverage is measured, so even a perfectly Gaussian cloud
+scatters around 0.6827, and that scatter is not binomial -- sqrt(.68*.32/n)
+overestimates it by ~2x (0.021 vs ~0.012 at n=479). pdf_metrics simulates the
+real spread per sample size into C68_sigma_n.
 
-Why dip_bimodal needs the separation term as well as the p-value: the dip is a
-vertical sup-distance on the ECDF and is invariant under affine rescaling of the
-depth axis, so it registers that a second mode exists but never how far away it
-sits. Rejecting on p alone therefore discards events whose bimodality is real but
-irrelevant -- both modes inside the quoted error, where depth +/- true_erz already
-covers them honestly. Over this catalog that is the common case: the median modal
-interval among p < 0.05 events is 0.59 x true_erz. Requiring the interval to
-exceed true_erz moves the count from 5329 to 661.
+A flag does not by itself exclude an event from use; it says that the reported
+uncertainties alone may not describe its location well (report, Sect. 3.2).
 
-Why C68 is compared to a simulated null rather than to 0.6827 directly: the
-one-sigma ellipsoid is fitted to the very samples whose coverage is being measured,
-so even a perfectly Gaussian cloud scatters around 0.6827, and that scatter is not
-binomial -- sqrt(.68*.32/n) overestimates it by ~2x (0.021 vs ~0.012 at n=479).
-pdf_metrics simulates the real spread per sample size into C68_sigma_n. With the
-median sigma of ~0.0124 the -2 sigma cut sits at C68 < 0.658, which flags on the
-order of 150 events; a raw C68 < 0.6827 cut would flag thousands, nearly all of
-them within sampling noise of perfect coverage.
+Exported per event: nScat, C68, C68SigmaN, Psi, eta (and usable, rejectReason).
+Earlier exports also carried J, an exp(-J) named Psi, JNullP95, C68Z (now Psi)
+and the dip-test fields; those are gone.
 
 Usage
 -----
@@ -108,6 +101,7 @@ _DEFAULT_LOG_DIR = os.path.join(_MODULE_DIR, 'console_output')
 sys.path.insert(0, _PROJECT_ROOT)
 
 from NLL_run.merge_regional_results import _ellipsoid_axis_to_xyz
+from NLL_run.quality_flags          import ETA_FLAG, PSI_FLAG
 from temp_picks.match_picks         import load_bulletin
 from fetch_inventory.merge_station_inventories import station_priority
 
@@ -121,8 +115,7 @@ logger = logging.getLogger('export_quakeml')
 _NS    = 'http://shallow-depth-dl-catalog/quakeml/1.0'
 _NSMAP = {'pyr': _NS}
 
-_C68_Z_MIN        = -2.0    # null sigmas below Gaussian coverage before rejection
-_NOMINAL_COVERAGE = 0.6827  # erf(1/sqrt(2)): one-sigma coverage, matching pdf_metrics.py
+_NOMINAL_COVERAGE = 0.6827  # erf(1/sqrt(2)): one-sigma coverage (confidence_level of the ellipsoid)
 _CHUNK_SIZE       = 5000    # events serialized per pass (bounds peak memory)
 _SPLIT_YEARS      = 5       # calendar length of each split part
 
@@ -412,8 +405,7 @@ def classify(row):
     """
     Decide whether an event's location PDF is trustworthy enough to use.
 
-    See the module docstring for why C68 is compared against its simulated null
-    and why Psi never contributes.
+    See the module docstring for the two measures and their thresholds.
 
     Returns
     -------
@@ -424,11 +416,10 @@ def classify(row):
     if pd.isna(row['n_scat']):
         reasons.append('no_pdf_metrics')
     else:
-        c68_z = (row['C68'] - _NOMINAL_COVERAGE) / row['C68_sigma_n']
-        if c68_z < _C68_Z_MIN:
-            reasons.append('c68_overconfident')
-        if bool(row['dip_reject']):
-            reasons.append('dip_bimodal')
+        if row['Psi'] < PSI_FLAG:
+            reasons.append('psi_overconfident')
+        if row['eta'] >= ETA_FLAG:
+            reasons.append('eta_secondary_peak')
 
     return not reasons, ','.join(reasons)
 
@@ -533,17 +524,10 @@ def build_event(obs_event, row, verdict, epochs, unresolved):
         ('rejectReason', _x(reason)),
         ('sourceZone',   _x(row['source'])),
         ('nScat',        _x_num(row['n_scat'])),
-        ('J',            _x_num(row['J'])),
-        ('Psi',          _x_num(row['Psi'])),
         ('C68',          _x_num(row['C68'])),
-        ('C68Z',         _x_num((row['C68'] - _NOMINAL_COVERAGE) / row['C68_sigma_n']
-                                if not pd.isna(row['n_scat']) else None)),
-        ('JNullP95',     _x_num(row['J_null_p95'])),
         ('C68SigmaN',    _x_num(row['C68_sigma_n'])),
-        ('dipStat',      _x_num(row['dip_stat'])),
-        ('dipPval',      _x_num(row['dip_pval'])),
-        ('dipSeparationKm', _x_num(row['dip_sep_km'])),
-        ('dipReject',    _x(str(bool(row['dip_reject'])).lower())),
+        ('Psi',          _x_num(row['Psi'])),
+        ('eta',          _x_num(row['eta'])),
     ])
 
     picks    = []
@@ -736,6 +720,11 @@ def write_quakeml(parameters, log_dir=None):
     logger.info(f"Events in obs bulletin     : {len(obs_events)}")
 
     results = pd.read_csv(parameters.file_csv).set_index('publicId')
+    missing = [c for c in ('n_scat', 'C68', 'C68_sigma_n', 'Psi', 'eta') if c not in results.columns]
+    if missing or 'J' in results.columns:
+        raise ValueError(
+            f'{parameters.file_csv} lacks {missing or "the current metrics"} (or still holds the old '
+            f'J / exp(-J) columns): rerun NLL_run/pdf_metrics.py on it first')
     logger.info(f"Events in result CSV       : {len(results)}")
 
     unresolved  = Counter()

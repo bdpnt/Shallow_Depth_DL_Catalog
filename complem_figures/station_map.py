@@ -127,6 +127,8 @@ def generate_figure(parameters):
     fig.legend(spec=tmp_path, position="JBL+jBL+o0.2c", box="+gwhite+p0.5p")
     os.unlink(tmp_path)
 
+    with pg.config(FONT_ANNOT_PRIMARY='9p', FONT_LABEL='9p', MAP_SCALE_HEIGHT='4p'):
+        fig.basemap(map_scale='jBR+w50k+o0.5c/0.6c')   # plain bar, no box (KV-171); legend is bottom-left
     os.makedirs(os.path.dirname(parameters.figSave), exist_ok=True)
     fig.savefig(parameters.figSave, dpi=300)
 

@@ -25,15 +25,16 @@ profile end is written above the section's top corners.
     4         obs/*.obs (GLOBAL, NLL_result, SSST_result)        none read (*)
     5         Chevrot CSV (#YEAR MONTH ... LAT LON DEPTH MAG)    none
     6         RESULT/NLL_result.csv                              erh, erv
-    6         RESULT/SSST_result.csv                             erh, erv, psi, c68z
+    6         RESULT/SSST_result.csv                             erh, erv, psi, eta
 
     (*) obs/NLL_result.obs and obs/SSST_result.obs do carry true_erh/true_erz in
         header columns 13/14, but this reader does not parse them and the
         cross-section is drawn in flat grey. Use --format 6 on the matching
         RESULT/*.csv instead — same events, full precision.
 
-    psi, c68z and --usable need the location-PDF columns that NLL_run/pdf_metrics.py
-    adds, and it annotates SSST_result.csv only.
+    psi (standardized coverage deviation), eta (secondary-peak ratio) and --usable
+    need the location-PDF columns that NLL_run/pdf_metrics.py adds, and it
+    annotates SSST_result.csv only.
 
 Usage
 -----
@@ -55,7 +56,7 @@ Usage
         --format     6 \\
         --stations   stations/GTSRCE_SSST_2.txt \\
         --output     cross_section/arette_ssst.pdf \\
-        --use-err    c68z --usable
+        --use-err    psi --usable
 
     # cross-section panel alone, no map (--stations then not needed)
     python complem_figures/cross_section.py \\
@@ -66,6 +67,7 @@ Usage
 """
 
 import argparse
+import importlib.util
 import os
 from dataclasses import dataclass
 from math import cos, radians, sin
@@ -90,10 +92,15 @@ except ImportError:                                     # run as a script
 _MODULE_DIR   = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_MODULE_DIR)
 
-# Location-PDF acceptance thresholds — mirror NLL_run/export_quakeml.py, so that
-# --usable selects exactly the events exported with pyr:usable="true".
-_NOMINAL_COVERAGE = 0.6827   # erf(1/sqrt(2)), one sigma
-_C68_Z_MIN        = -2.0
+# Location-PDF flag thresholds, shared with NLL_run/export_quakeml.py, so that
+# --usable selects exactly the events exported with pyr:usable="true". Loaded by
+# path: `import NLL_run.quality_flags` would run NLL_run/__init__.py, which
+# imports every module of the package (obspy among them, absent from pygmt_env).
+_spec = importlib.util.spec_from_file_location(
+    '_quality_flags', os.path.join(_PROJECT_ROOT, 'NLL_run', 'quality_flags.py'))
+_quality_flags = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_quality_flags)
+is_flagged = _quality_flags.is_flagged
 
 # Fill of events whose uncertainty is unknown (catalogue without errors, or a
 # missing value), so no colour on the section can be mistaken for a measurement.
@@ -110,7 +117,7 @@ class CrossSectionParams:
     save_file:       str
     stations_file:   str   = ''     # only read when draw_map is True
     FORMAT_fichier:  int   = 1      # see the module docstring for the format/file mapping
-    use_err:         str   = 'erh'  # 'erh', 'erv', or (SSST_result.csv only) 'psi', 'c68z'
+    use_err:         str   = 'erh'  # 'erh', 'erv', or (SSST_result.csv only) 'psi', 'eta'
     usable_only:     bool  = False  # SSST_result.csv only: keep only pyr:usable events
     draw_map:        bool  = True   # False = cross-section panel alone, no planimetric map
     lon0:            float = -0.6275
@@ -180,7 +187,7 @@ def _metric_style(name, parameters):
 
     Parameters
     ----------
-    name       : str — 'erh', 'erv', 'psi' or 'c68z'
+    name       : str — 'erh', 'erv', 'psi' or 'eta'
     parameters : CrossSectionParams
 
     Returns
@@ -193,11 +200,11 @@ def _metric_style(name, parameters):
     if name == 'erh':
         return dict(cmap='magma', series=[0, parameters.UNCERT_max_H],
                     reverse=True,  label='ErH (km)',    higher_is_better=False)
-    if name == 'psi':
+    if name == 'eta':
         return dict(cmap='magma', series=[0, 1],
-                    reverse=False, label='Psi',         higher_is_better=True)
+                    reverse=True,  label='@~h@~ (secondary-peak ratio)', higher_is_better=False)
     return dict(cmap='polar', series=[-4, 4],
-                reverse=True, label='C68 z-score', higher_is_better=True)
+                reverse=True, label='@~Y@~ (standardized coverage deviation)', higher_is_better=True)
 
 
 # ---------------------------------------------------------------------------
@@ -315,19 +322,17 @@ def generate_figure(parameters):
 
         # The location-PDF columns are written by NLL_run/pdf_metrics.py, which
         # annotates SSST_result.csv only. NLL_result.csv stops at true_erz, so
-        # psi/c68z/--usable are unavailable there while erh/erv still are.
-        if 'C68' in df.columns:
-            c68_z           = ((df['C68'] - _NOMINAL_COVERAGE) / df['C68_sigma_n']).to_numpy()
-            quality['psi']  = df['Psi'].to_numpy()
-            quality['c68z'] = c68_z
+        # psi/eta/--usable are unavailable there while erh/erv still are.
+        if 'eta' in df.columns:
+            quality['psi'] = df['Psi'].to_numpy()
+            quality['eta'] = df['eta'].to_numpy()
 
             if parameters.usable_only:
                 usable_mask = (df['n_scat'].notna().to_numpy()
-                               & (c68_z >= _C68_Z_MIN)
-                               & ~df['dip_reject'].to_numpy(dtype=bool))
+                               & ~is_flagged(df['Psi'], df['eta']).to_numpy())
 
         elif parameters.usable_only:
-            raise ValueError(f"--usable needs the location-PDF columns; "
+            raise ValueError(f"--usable needs the location-PDF columns (Psi, eta); "
                              f"{parameters.fichier_seisme} has none. Run "
                              f"NLL_run/pdf_metrics.py on it, or drop --usable.")
 
@@ -500,7 +505,7 @@ def generate_figure(parameters):
                 order = order[::-1]   # worst first, so the best land on top
             # Saturate at the ends of the scale: out-of-range values would
             # otherwise take the CPT background/foreground colour, which a
-            # reversed CPT turns black. Psi and c68z both overshoot their range.
+            # reversed CPT turns black. Psi overshoots its range.
             shown = np.clip(cval[order], *style['series'])
             pygmt.makecpt(cmap=style['cmap'], series=style['series'],
                           reverse=style['reverse'])
@@ -541,14 +546,13 @@ def main():
     parser.add_argument('--output',    required=True,
                         help='Output figure path (PDF or PNG)')
     parser.add_argument('--use-err',   default='erh',
-                        choices=['erh', 'erv', 'psi', 'c68z'],
-                        help='Metric colouring the cross-section; psi and c68z '
+                        choices=['erh', 'erv', 'psi', 'eta'],
+                        help='Metric colouring the cross-section; psi and eta '
                              'require a CSV annotated by pdf_metrics.py, i.e. '
                              '--format 6 on SSST_result.csv (default: erh)')
     parser.add_argument('--usable',    action='store_true',
                         help='SSST_result.csv only: keep only events flagged '
-                             'pyr:usable (C68 z-score >= -2, not dip_reject, '
-                             'metrics present)')
+                             'pyr:usable (Psi >= -2, eta < 0.10, metrics present)')
     parser.add_argument('--lon0',      type=float, default=-0.6275)
     parser.add_argument('--lat0',      type=float, default=43.0)
     parser.add_argument('--azimut',    type=float, default=0.0)

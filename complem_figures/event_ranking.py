@@ -338,14 +338,13 @@ def _generate_corr_matrix_figure(ranking_df, max_erh, max_erz, output_path):
         'true_erh_post': 'Hor. Err.',
         'true_erz_post': 'Ver. Err.',
         'Psi': r'$\Psi$',
-        'C68': r'$C_{68}$',
-        'dip_stat': 'Dip stat.',
+        'eta': r'$\eta$',
     }
     # Exploratory screening only. PDF_metrics.md (Bland & Altman 1986; Janse et al.
     # 2021) is explicit that correlation is the wrong tool for assessing agreement
     # between these metrics — this panel must not be cited as evidence that they do
     # or do not agree.
-    cols += [c for c in ('Psi', 'C68', 'dip_stat') if c in ranking_df.columns]
+    cols += [c for c in ('Psi', 'eta') if c in ranking_df.columns]
     pearson = filtered[cols].rename(columns=labels).corr(method='pearson')
     spearman = filtered[cols].rename(columns=labels).corr(method='spearman')
 
