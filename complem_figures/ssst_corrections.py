@@ -29,7 +29,7 @@ evaluated at the final hypocentre.
 
 Three products, from one reconstruction:
 
-  atlas   Per station/phase: the five increments (9999 -> 50 -> 15 -> 5 -> 1 km)
+  atlas   Per station/phase: the four increments (9999 -> 50 -> 15 -> 5 km)
           plus their cumulative total, as depth-slice maps. This is the SSST
           correction as Loc2ssst defines it - one INDEPENDENT field per station
           and phase, never a shared grid.
@@ -54,8 +54,9 @@ per-event .hyp files (~100 s).
 Validated against the binary, not just against itself
 -----------------------------------------------------
 Loc2ssst was re-run for real on zone 6 (station FR.0047, P and S) at both ends
-of the smoothing schedule, and its `.ssst` grid compared node by node against
-this reconstruction over all 303 x 313 x 40 = 3 793 560 nodes:
+of the October 2026 schedule (which still had a last iteration at L = 1 km),
+and its `.ssst` grid compared node by node against this reconstruction over all
+303 x 313 x 40 = 3 793 560 nodes:
 
     iteration 0, L = 9999 km   max |diff| = 0.0000 ms   (exact to float32)
     iteration 4, L = 1 km      max |diff| = 0.0736 ms
@@ -85,7 +86,7 @@ Usage
 
 Pages are drawn at their printed size (--width-cm, default 16 cm = \\linewidth
 of an A4 page with 2.5 cm margins) with 7-9 pt fonts: three rows of two maps,
-the five increments (a-e) then their cumulative sum (f), each tagged with its
+the four increments (a-d) then their cumulative sum (e), each tagged with its
 smoothing length and, on the right, its arrival count and rms. Atlas pages
 carry a one-line header (station, phase, zone, depth slice, node spacing); the
 single page has none - that belongs in the caption.
@@ -101,10 +102,9 @@ Drawing note
 Nothing is interpolated between map nodes: pcolormesh draws one flat cell per
 node and every node is an independent evaluation of the formula above. The
 smoothness on the page IS the Gaussian kernel. That makes node spacing a real
-constraint - the 0.02 deg default is ~2.2 km lat / ~1.6 km lon at 43N, so the
-L = 1 km panel is undersampled and part of its speckle is aliasing. The full
-atlas keeps the coarse spacing on purpose; --map-spacing 0.005 with --stations
-resolves the finest panel for the handful of pages that need it.
+constraint: the 0.02 deg default is ~2.2 km lat / ~1.6 km lon at 43N, finer
+than the smallest kernel (L = 5 km). --map-spacing 0.005 with --stations draws
+smoother cells for the handful of pages that need it.
 """
 
 import argparse
@@ -140,7 +140,7 @@ logger = logging.getLogger('ssst_corrections')
 # Campaign constants - must match what run_SSST.py actually ran with
 # ---------------------------------------------------------------------------
 
-_CHAR_DISTS   = [9999.0, 50.0, 15.0, 5.0, 1.0]   # run_SSST.CHAR_DISTS
+_CHAR_DISTS   = [9999.0, 50.0, 15.0, 5.0]        # run_SSST.CHAR_DISTS
 _WEIGHT_FLOOR = 0.0000001                        # run_ssst.py LSPARAMS 2nd value
 _ZONES        = [1, 2, 3, 4, 5, 6]
 _N_ITER       = len(_CHAR_DISTS) + 1             # + the final NLLoc-only pass
@@ -160,16 +160,14 @@ _RES_MAX = {'P': _P_RES_MAX, 'S': _S_RES_MAX}
 # ---------------------------------------------------------------------------
 
 _MAP_SPACING  = 0.02    # degrees, atlas map node spacing (~2.2 km lat,
-                        # ~1.6 km lon at 43N). NOTE this is coarser than the
-                        # L = 1 km kernel, so the finest panel is undersampled;
-                        # --map-spacing renders a chosen station finer.
+                        # ~1.6 km lon at 43N), finer than the smallest kernel
+                        # (L = 5 km); --map-spacing renders a station finer.
 _SLICE_DEPTH  = None    # km; None = each station's own median event depth.
                         # A fixed slice is the wrong default: the kernel is 3-D,
                         # so a slice sitting dz off the event mass attenuates
                         # every event by exp(-dz^2/L^2). The catalog median is
-                        # ~6.6-7.3 km, and slicing at 10 km costs the L = 1 km
-                        # panel most of its support (median summed weight 5.7
-                        # -> 2.0 for FR.0041) for no reason at all.
+                        # ~6.6-7.3 km, so slicing at 10 km would cost the
+                        # L = 5 km panel part of its support for no reason.
 _MIN_EFF_N    = 1.0     # grey out nodes whose summed exponential weight is
                         # below this: no event close enough, so the value there
                         # is only the weight-floor static term
@@ -395,8 +393,9 @@ def rect_coords(data):
     ignores those too and re-derives the rectangular hypocentre from the
     geographic one with latlon2rect (Loc2ssst.c:734). It matters: the printed
     rect coordinates carry 1 mm of precision, which is 0.7 m of disagreement
-    with the re-derived ones, and at char_dist = 1 km that dominates the whole
-    reconstruction error (0.26 ms against 0.07 ms - see the validation note in
+    with the re-derived ones, and at char_dist = 1 km (the last iteration of the
+    October 2026 run) that dominated the whole reconstruction error (0.26 ms
+    against 0.07 ms - see the validation note in
     the module docstring).
     """
     if '_xyz' not in data:
@@ -531,8 +530,8 @@ def filter_fields(fields_list, wanted):
     """Restrict the atlas to named stations, as 'STA' or 'STA:PHASE'.
 
     The full 300-page atlas is deliberately drawn at the coarse default
-    spacing; this is what lets a chosen station be re-rendered fine enough to
-    resolve the L = 1 km panel without paying for all 300.
+    spacing; this is what lets a chosen station be re-rendered finer without
+    paying for all 300.
     """
     if not wanted:
         return fields_list
@@ -604,17 +603,17 @@ def _map_grid(src_list, spacing=_MAP_SPACING, pad=0.15):
 
 def station_fields(cache, zone, station, phase, depth=None, spacing=_MAP_SPACING,
                    extent=None):
-    """The five increments, their cumulative sum, and the map they live on.
+    """The four increments, their cumulative sum, and the map they live on.
 
     Every field is evaluated on ONE grid at ONE depth, so the panels are
     directly comparable; each increment comes from its own iteration's
     locations and residuals, which is what makes them increments rather than
-    five estimates of the same thing.
+    four estimates of the same thing.
 
     `depth` None slices at the median depth of the events that actually feed
     this station's field. The kernel is 3-D, so a slice dz away from the event
     mass damps every contribution by exp(-dz^2/L^2): harmless at L = 15 km,
-    but it empties the L = 1 km panel. Slicing where the events are is the only
+    but it thins out the L = 5 km panel. Slicing where the events are is the only
     choice that shows the fine panels the support they really have.
 
     `extent` (lon0, lon1, lat0, lat1) draws every page on one shared frame so
@@ -719,7 +718,8 @@ def _draw(ax, lats, lons, values, mask, vmax, sta_lat, sta_lon, relief=False):
 
 def station_page(fields, sta_lat, sta_lon, width_cm=16.0, header=None, relief=False):
     """
-    Five increments + cumulative, 3 rows x 2 columns, drawn at printed size
+    Four increments (two rows of two), then the cumulative map with the colour
+    bars in the free slot beside it, drawn at printed size
     (`width_cm`). `header` adds a one-line strip on top (the atlas pages carry
     one; the single-page product leaves identification to the caption).
     `relief` lays the shaded relief under every map (single page only: the
@@ -750,10 +750,10 @@ def station_page(fields, sta_lat, sta_lon, width_cm=16.0, header=None, relief=Fa
     left, gap, right = 1.0, 0.35, 0.1
     map_w = (width - left - gap - right) / 2
     map_h = map_w * map_ratio
-    title_h, bottom_axis, cbar_block = 0.45, 0.55, 1.35
+    title_h, bottom_axis = 0.45, 0.55
     row_h = title_h + map_h
     header_h = 0.55 if header else 0.0
-    height = header_h + 3 * row_h + 2 * 0.12 + bottom_axis + cbar_block
+    height = header_h + 3 * row_h + 2 * 0.12 + bottom_axis
 
     fig = plt.figure(figsize=(width * _CM, height * _CM))
     if header:
@@ -765,13 +765,14 @@ def station_page(fields, sta_lat, sta_lon, width_cm=16.0, header=None, relief=Fa
         y = height - header_h - (row + 1) * row_h - row * 0.12
         return [x / width, y / height, map_w / width, map_h / height]
 
-    tags = 'abcdef'
+    n_inc = len(increments)
+    tags = 'abcde'
     axes = []
-    for k in range(6):
+    for k in range(n_inc + 1):
         row, col = divmod(k, 2)
         ax = fig.add_axes(rect(row, col))
         axes.append(ax)
-        if k < 5:
+        if k < n_inc:
             mesh_inc = _draw(ax, lats, lons, increments[k], masks[k], vmax_inc, sta_lat, sta_lon,
                              relief)
             char_dist = _CHAR_DISTS[k]
@@ -792,17 +793,16 @@ def station_page(fields, sta_lat, sta_lon, width_cm=16.0, header=None, relief=Fa
         ax.set_yticks(np.arange(np.ceil(lats[0] * 2) / 2, lats[-1] + 1e-9, 0.5))
         ax.xaxis.set_major_formatter(lambda v, _: f'{v:.0f}°')
         ax.yaxis.set_major_formatter(lambda v, _: f'{v:.1f}°')
-        if row < 2:
+        if k + 2 <= n_inc:      # another map right below
             ax.tick_params(labelbottom=False)
         if col == 1:
             ax.tick_params(labelleft=False)
 
-    # two colour bars under the bottom row: increments under column a, total under column b
-    cb_y = (cbar_block - 0.45) / height
-    for col, mesh, label in ((0, mesh_inc, 'Increment (s), shared by a–e'),
-                             (1, mesh_tot, 'Total correction (s)')):
-        x = left + col * (map_w + gap) + 0.1 * map_w
-        cax = fig.add_axes([x / width, cb_y, 0.8 * map_w / width, 0.2 / height])
+    # two colour bars in the free slot right of the cumulative map
+    x = left + (map_w + gap) + 0.1 * map_w
+    for y, mesh, label in ((bottom_axis + 0.58 * map_h, mesh_inc, 'Increment (s), shared by a–d'),
+                           (bottom_axis + 0.12 * map_h, mesh_tot, 'Total correction (s), e')):
+        cax = fig.add_axes([x / width, y / height, 0.8 * map_w / width, 0.2 / height])
         cb = fig.colorbar(mesh, cax=cax, orientation='horizontal')
         cb.set_label(label, fontsize=8, labelpad=2)
         cb.outline.set_linewidth(0.5)
@@ -893,7 +893,7 @@ def event_correction_spread(cache, zone, min_picks_per_event=5,
     """Per-event spread, across recording stations, of the total correction.
 
     The total correction carried by the final travel-time grids is the sum of
-    the five increments; it is evaluated here at each event's FINAL location,
+    the four increments; it is evaluated here at each event's FINAL location,
     which is where its picks were actually corrected.
 
     A correction common to every station of an event is absorbed exactly by the
@@ -905,7 +905,8 @@ def event_correction_spread(cache, zone, min_picks_per_event=5,
 
     NOT a map of where SSST had most impact, however tempting that reading is.
     Measured against the pure SSST displacement (iteration 0 location vs final
-    location - same picks, only the grids differ) over 39 080 events:
+    location - same picks, only the grids differ) over 39 080 events of the
+    October 2026 run (five iterations, down to L = 1 km):
 
         rho(spread, displacement)         = +0.10
         rho(spread, displacement | Nphs)  = +0.20
@@ -1167,7 +1168,7 @@ def main():
                         "station's own median event depth")
     p.add_argument('--map-spacing', type=float, default=_MAP_SPACING,
                    help='atlas map node spacing in degrees (default %(default)s, '
-                        '~2.2 km lat); lower it to resolve the L = 1 km panel')
+                        '~2.2 km lat); lower it for smoother cells')
     p.add_argument('--extent', default=None,
                    help='shared map frame for every atlas page, as '
                         'lon0,lon1,lat0,lat1. Needs the = form when lon0 is '
