@@ -11,10 +11,12 @@ file is written alongside the unified StationXML.
 The code a group of co-located stations keeps is the one of its best-ranked
 member under station_priority() -- permanent network first, then RESIF/RENASS,
 then a station carrying a real elevation, the XX placeholder last -- with the
-oldest start_date breaking ties. Stations left without an elevation inherit one
-from their group, then from the EU-DEM 25 m model (OpenTopoData API). A group
-whose declared elevations disagree by more than ELEVATION_TOLERANCE has its
-representative's elevation arbitrated against EU-DEM.
+oldest start_date breaking ties.
+
+Every station's elevation is checked against the EU-DEM 25 m model (OpenTopoData
+API): a missing one, or a declared one more than DEM_TOLERANCE metres away, is
+replaced by the DEM value. DEM_BLACKLIST names the stations the DEM must not touch
+(sites underground).
 
 Usage
 -----
@@ -31,7 +33,6 @@ import logging
 import math
 import os
 import sys
-import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime as dt
@@ -45,7 +46,7 @@ _PROJECT_ROOT = os.path.dirname(_MODULE_DIR)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from fetch_inventory._fill_missing_elevations import _get_elevation  # noqa: E402
+from fetch_inventory._fill_missing_elevations import get_elevations  # noqa: E402
 
 
 logger = logging.getLogger('fetch_inventory')
@@ -59,9 +60,15 @@ PERMANENT_NETWORKS = frozenset({'FR', 'RA', 'RD', 'ES', 'CA', 'LC', 'AM'})
 RESIF_NETWORKS     = frozenset({'FR', 'RA', 'RD'})
 # Placeholder network for uncalled or unknown networks; a real code always wins over it.
 UNKNOWN_NETWORK    = 'XX'
-# Elevation disagreement (m) tolerated inside a co-located group, and between the
-# value kept and EU-DEM, before the group's elevation is arbitrated or flagged.
-ELEVATION_TOLERANCE = 100
+# A declared elevation further than this (m) from EU-DEM is replaced by the DEM value.
+DEM_TOLERANCE = 10
+# Stations that keep their declared elevation whatever the DEM says, as 'NET.STA'
+# (without the _0, _1... suffix the merge may add). The DEM gives the ground surface,
+# which is wrong for an underground site.
+DEM_BLACKLIST = frozenset({
+    'LC.CANF',   # Canfranc tunnel, 1 205.5 m, ~283 m below the surface
+    'IB.E149',   # same site: identical coordinates and elevation, shares LC.CANF's code
+})
 
 
 def _setup_logger(log_dir):
@@ -93,16 +100,16 @@ class MergeInventoryParams:
     file_save_mapping  : str — output path for the alternate-code mapping text file
     accepted_distance  : int — max distance (m) for two stations to be considered
                                the same physical site (default: 20)
-    fill_elevations    : bool — query EU-DEM (OpenTopoData) for the stations still left
-                               without an elevation (default: True). The only step of
-                               the pipeline that reaches the network; disable it to
-                               run offline.
+    use_dem            : bool — check every elevation against EU-DEM (OpenTopoData) and
+                               replace the missing or distant ones (default: True). The
+                               only step of the pipeline that reaches the network;
+                               disable it to run offline on the declared elevations.
     """
     folder_path:         str
     file_save_inventory: str
     file_save_mapping:   str
     accepted_distance:   int = 20
-    fill_elevations:     bool = True
+    use_dem:             bool = True
 
 
 # ---------------------------------------------------------------------------
@@ -221,66 +228,19 @@ def _add_alternate_code(inventory):
     return inventory
 
 
-def _arbitrate_group_elevation(group, best):
-    """
-    Settle the representative's elevation when a group's declared elevations disagree.
-
-    Declared elevations are trusted by default; EU-DEM only arbitrates between them.
-    When they spread over more than ELEVATION_TOLERANCE, the representative takes the
-    declared value closest to EU-DEM at its position (one lookup: the group spans at
-    most accepted_distance, under one 25 m DEM cell or two). The choice is logged, as
-    a warning when even that value is more than ELEVATION_TOLERANCE from the DEM.
-    Members other than the representative keep their own declared value. A failed
-    lookup leaves the group untouched.
-
-    Parameters
-    ----------
-    group : list[tuple[str, obspy Station]] — (network code, station) members
-    best  : tuple[str, obspy Station]       — the group's representative
-
-    Returns
-    -------
-    bool — True when the representative's elevation was changed
-    """
-    declared = [station.elevation for _, station in group if station.elevation]
-    if len(declared) < 2 or max(declared) - min(declared) <= ELEVATION_TOLERANCE:
-        return False
-
-    members = ', '.join(f'{net}.{sta.code}={sta.elevation:g} m' for net, sta in group)
-    dem = _get_elevation(best[1].latitude, best[1].longitude)
-    time.sleep(1)  # avoid rate limiting
-    if not dem:
-        logger.warning(f"  Elevation spread in {best[1].alternate_code} ({members}): "
-                       f"DEM lookup failed, kept {best[0]}.{best[1].code} at {best[1].elevation:g} m")
-        return False
-
-    chosen = min(declared, key=lambda e: abs(e - dem))
-    message = (f"  Elevation spread in {best[1].alternate_code} ({members}): "
-               f"EU-DEM {dem} m, representative {best[0]}.{best[1].code} set to {chosen:g} m")
-    if abs(chosen - dem) > ELEVATION_TOLERANCE:
-        logger.warning(message + f" (still > {ELEVATION_TOLERANCE} m from the DEM)")
-    else:
-        logger.info(message)
-
-    changed = chosen != best[1].elevation
-    best[1].elevation = chosen
-    return changed
-
-
 def _combine_close_stations(inventory, parameters):
     """
     Give the same alternate code to stations from different networks that
     are within accepted_distance metres of each other.
 
     The code kept is the group's best-ranked station under station_priority(),
-    oldest start_date breaking ties. If the members' declared elevations disagree, the
-    representative's is arbitrated against EU-DEM (_arbitrate_group_elevation). Members
-    left without an elevation then inherit the representative's — the group spans at
-    most accepted_distance metres, so the value is right to within its own vertical scatter.
+    oldest start_date breaking ties. Members left without an elevation inherit the
+    representative's — the group spans at most accepted_distance metres, so the value is
+    right to within its own vertical scatter. The DEM check comes later (_apply_dem).
 
     The order matters: back-filling before choosing would erase the elevation term of
-    station_priority() and hand some groups to the station that had no elevation. The
-    arbitration runs after the choice too, so it can never change a group's code.
+    station_priority() and hand some groups to the station that had no elevation. The DEM
+    check runs after the choice for the same reason, so it can never change a group's code.
     """
     all_stations   = [(net.code, sta) for net in inventory.networks for sta in net.stations]
     threshold_km   = parameters.accepted_distance / 1000
@@ -299,13 +259,11 @@ def _combine_close_stations(inventory, parameters):
         else:
             groups.append([(net_code, station)])
 
-    n_filled     = 0
-    n_arbitrated = 0
+    n_filled = 0
     for group in groups:
         if len(group) > 1:
             best = min(group, key=lambda x: (station_priority(x[0], x[1].elevation),
                                              x[1].start_date or UTCDateTime(datetime.datetime.max)))
-            n_arbitrated += _arbitrate_group_elevation(group, best)
             for _, station in group:
                 if station is not best[1]:
                     station.alternate_code = best[1].alternate_code
@@ -314,51 +272,53 @@ def _combine_close_stations(inventory, parameters):
                         n_filled += 1
 
     logger.info(f"Co-located grouping: {len(groups)} group(s), "
-                f"{n_filled} elevation(s) inherited within a group, "
-                f"{n_arbitrated} representative elevation(s) changed by EU-DEM arbitration")
+                f"{n_filled} elevation(s) inherited within a group")
     return inventory
 
 
-def _fill_station_elevations(inventory):
+def _apply_dem(inventory, dem):
     """
-    Query EU-DEM (OpenTopoData) for the stations still left without an elevation.
+    Replace the missing elevations and those more than DEM_TOLERANCE from EU-DEM.
 
-    Whole nodal deployments are published with the field never populated, and a
-    station's elevation enters the NonLinLoc travel-time computation directly through
-    its GTSRCE line, so an unfilled 0 is a travel-time error rather than a cosmetic
-    gap. Runs after the co-located groups have shared what they had between them, so
-    only the stations no neighbour could serve are queried.
-
-    A lookup that fails returns 0 and leaves the station exactly as it was.
+    A station's elevation enters the NonLinLoc travel-time computation directly through
+    its GTSRCE line. Declared values hold typing errors, constants repeated over an array
+    and heights above the ellipsoid (~50 m too high in the Pyrenees), hence one rule for
+    all: the DEM wins beyond the tolerance. DEM_BLACKLIST stations are left alone, and so
+    are the points the DEM does not cover (None) or puts at 0 (sea), where 0 would count
+    as missing. Every change is logged.
 
     Parameters
     ----------
     inventory : obspy.core.inventory.Inventory
+    dem       : dict[tuple[float, float], float or None] — get_elevations() output
 
     Returns
     -------
     obspy.core.inventory.Inventory
     """
-    missing = [station for network in inventory.networks
-               for station in network.stations if not station.elevation]
+    n_stations = n_filled = n_replaced = n_no_dem = 0
+    for network in inventory.networks:
+        for station in network.stations:
+            n_stations += 1
+            name     = f"{network.code}.{station.code}"
+            declared = station.elevation
+            value    = dem.get((station.latitude, station.longitude))
+            if f"{network.code}.{station.code.split('_')[0]}" in DEM_BLACKLIST:
+                logger.info(f"  {name}: blacklisted, declared {declared:g} m kept (EU-DEM {value} m)")
+            elif not value:
+                n_no_dem += 1
+                logger.warning(f"  {name}: no EU-DEM value, kept {declared} m")
+            elif not declared:
+                station.elevation = value
+                n_filled += 1
+                logger.info(f"  {name}: no elevation, set to EU-DEM {value:g} m")
+            elif abs(declared - value) > DEM_TOLERANCE:
+                station.elevation = value
+                n_replaced += 1
+                logger.info(f"  {name}: {declared:g} m -> EU-DEM {value:g} m ({value - declared:+.0f} m)")
 
-    logger.info(f"Stations still without an elevation: {len(missing)}")
-    if not missing:
-        return inventory
-
-    n_filled = 0
-    for station in missing:
-        elevation = _get_elevation(station.latitude, station.longitude)
-        if elevation:
-            station.elevation = elevation
-            n_filled += 1
-        else:
-            logger.warning(f"  Elevation lookup failed for {station.code} "
-                           f"({station.latitude}, {station.longitude})")
-        time.sleep(1)  # avoid rate limiting
-
-    logger.info(f"Elevation fill: {n_filled}/{len(missing)} filled, "
-                f"{len(missing) - n_filled} still without one")
+    logger.info(f"EU-DEM check: {n_stations} station(s), {n_replaced} replaced (> {DEM_TOLERANCE} m), "
+                f"{n_filled} filled, {n_no_dem} without a DEM value")
     return inventory
 
 
@@ -403,9 +363,12 @@ def merge_inventory(parameters, log_dir=None):
     Merge all station XML inventories into a single unified inventory.
 
     Steps: load all XMLs → merge duplicate networks → merge duplicate
-    stations within each network → interactive duplicate check →
+    stations within each network → query EU-DEM → interactive duplicate check →
     assign unique alternate codes → combine co-located stations →
-    fill the elevations still missing → write unified StationXML and mapping file.
+    apply EU-DEM to the elevations → write unified StationXML and mapping file.
+
+    EU-DEM is queried before the prompts so that an API failure stops the run before
+    any (unlogged) answer is given.
 
     Parameters
     ----------
@@ -533,14 +496,17 @@ def merge_inventory(parameters, log_dir=None):
 
     logger.info(f"Station deduplication: {total_stations_dropped} station(s) dropped total")
 
+    dem = get_elevations([(sta.latitude, sta.longitude) for net in inventory.networks
+                          for sta in net.stations]) if parameters.use_dem else None
+
     inventory = check_inventory(inventory)
     inventory = _add_alternate_code(inventory)
     inventory = _combine_close_stations(inventory, parameters)
 
-    if parameters.fill_elevations:
-        inventory = _fill_station_elevations(inventory)
+    if parameters.use_dem:
+        inventory = _apply_dem(inventory, dem)
     else:
-        logger.info("Elevation fill skipped (fill_elevations=False)")
+        logger.info("EU-DEM check skipped (use_dem=False)")
 
     n_total_stations = sum(len(net.stations) for net in inventory.networks)
     inventory.write(parameters.file_save_inventory, format='STATIONXML')
@@ -570,8 +536,8 @@ def main():
     parser.add_argument('--save-mapping',   required=True, help='Output alternate-code mapping path')
     parser.add_argument('--distance',       type=int, default=20,
                         help='Max distance (m) for co-location (default: 20)')
-    parser.add_argument('--no-fill-elevations', action='store_true',
-                        help='Skip the EU-DEM lookup for stations left without an elevation')
+    parser.add_argument('--no-dem', action='store_true',
+                        help='Keep the declared elevations: no EU-DEM check, no network access')
     args = parser.parse_args()
 
     params = MergeInventoryParams(
@@ -579,7 +545,7 @@ def main():
         file_save_inventory = args.save_inventory,
         file_save_mapping   = args.save_mapping,
         accepted_distance   = args.distance,
-        fill_elevations     = not args.no_fill_elevations,
+        use_dem             = not args.no_dem,
     )
     merge_inventory(params)
 
