@@ -106,7 +106,7 @@ def read_events(file):
     `pyr:usable` mask shared by both.
     """
     df = pd.read_csv(file, skipinitialspace=True)
-    if 'C68' not in df.columns:
+    if 'eta' not in df.columns:
         raise ValueError(f'{file} has no location-PDF columns, so pyr:usable cannot be '
                          f'evaluated; use RESULT/SSST_result.csv after NLL_run/pdf_metrics.py.')
     usable = np.array([classify(row)[0] for _, row in df.iterrows()])

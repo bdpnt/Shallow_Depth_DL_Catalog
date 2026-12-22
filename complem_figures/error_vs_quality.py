@@ -249,7 +249,7 @@ def main():
                         help='default: complem_figures/pdf_metrics/ssst_run1_error_vs_quality.png')
     parser.add_argument('--predictors', default=','.join(_DEFAULT_PREDICTORS),
                         help='comma-separated columns, one panel each '
-                             f'(default: %(default)s; also Psi, C68)')
+                             f'(default: %(default)s; also Psi, eta)')
     parser.add_argument('--width-cm',  type=float, default=16.0,
                         help='printed width, i.e. your \\linewidth in cm (default: 16)')
     parser.add_argument('--height-cm', type=float, default=8.0,

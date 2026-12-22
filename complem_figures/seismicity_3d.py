@@ -63,7 +63,6 @@ from complem_figures import basemap_lines                 # noqa: E402
 from complem_figures.event_maps import hypocentre_columns  # noqa: E402
 from NLL_run.export_quakeml import classify                # noqa: E402
 
-_C68_NOMINAL = 0.6827   # as export_quakeml._NOMINAL_COVERAGE
 
 _DEFAULT_OBS    = os.path.join(_PROJECT_ROOT, 'obs', 'GLOBAL.obs')
 _DEFAULT_NLL    = os.path.join(_PROJECT_ROOT, 'RESULT', 'NLL_result.csv')
@@ -114,9 +113,9 @@ def read_result_csv(path, solution):
         'nphs': df['Nphs'], 'erh': df['true_erh'], 'erz': df['true_erz'],
         'gap':  df['Gap'], 'rms': df['RMS'],
     })
-    if 'C68' in df.columns:
+    if 'eta' in df.columns:   # location-PDF metrics (NLL_run/pdf_metrics.py, SSST only)
         out['psi']    = df['Psi']
-        out['c68z']   = (df['C68'] - _C68_NOMINAL) / df['C68_sigma_n']
+        out['eta']    = df['eta']
         out['usable'] = [classify(row)[0] for _, row in df.iterrows()]
     return out
 
@@ -458,7 +457,7 @@ function renderInfo() {
     ['Latitude (°)', col('lat', 4)], ['Longitude (°)', col('lon', 4)], ['Depth (km)', col('z', 2)],
     ['RMS (s)', col('rms', 3)], ['Gap (°)', col('gap', 0)], ['Phases', col('nphs', 0)],
     ['ERH (km)', col('erh', 2)], ['ERZ (km)', col('erz', 2)],
-    ['Ψ', col('psi', 2)], ['C68 z', col('c68z', 2)],
+    ['Ψ', col('psi', 2)], ['η', col('eta', 2)],
     ['Usable', (st, i) => st.c.usable ? (st.c.usable[i] ? 'yes' : 'no') : '—'],
   ];
   let h = `<b>${pidS(state.sel)}</b><br>${date(S[any].c.t[ix[any]]).slice(0, 10)} · M ${magS(S[any], ix[any])}`;
