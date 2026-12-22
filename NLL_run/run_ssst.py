@@ -777,7 +777,7 @@ def main():
                         help='Run journal path (default: <tmp-dir>/run_ssst.log)')
     parser.add_argument('--ssst-list',      default=None,
                         help='ssst.list path (default: <tmp-dir>/ssst.list)')
-    parser.add_argument('--char-dists',     default='9999,50,15,5,1',
+    parser.add_argument('--char-dists',     default='9999,50,15,5',
                         help='Comma-separated smoothing distances in km')
     parser.add_argument('--vpvs',           type=float, default=-9.99)
     parser.add_argument('--vpvs-iter',      type=float, default=-9.99)
