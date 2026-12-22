@@ -4,41 +4,43 @@ pdf_metrics.py
 Per-event location-PDF quality metrics, computed from the NonLinLoc `.scat`
 scatter clouds of the final SSST relocation and appended to a merged result CSV.
 
-The metrics answer one question: does the Gaussian confidence ellipsoid NLLoc
-reports actually represent the posterior it was derived from? They measure
-internal *consistency*, not accuracy — velocity-model error is a bias none of
-them can see.
+The metrics answer one question: does the confidence ellipsoid NLLoc reports
+actually represent the posterior it was derived from? They measure internal
+*consistency*, not accuracy — velocity-model error is a bias none of them can
+see. Definitions as in D4.2 (v3, Sect. 3.2, Eqs. 3.4–3.5):
 
-  J        negentropy KL(p || N(mu, Sigma)) in nats; 0 for an exactly Gaussian PDF
-  Psi      exp(-J), the effective-volume ratio V_eff(PDF) / V_eff(ellipsoid)
-  C68      fraction of posterior mass inside the nominal one-sigma ellipsoid;
-           > 0.6827 means the reported errors are conservative, < 0.6827
-           over-confident
-  dip_stat Hartigan dip statistic on the depth marginal (multimodality)
-  dip_sep_km  width of Hartigan's modal interval, in km — how far apart the
-           competing depth solutions are
+  C68          fraction of posterior samples inside the nominal one-sigma (68.27 %)
+               ellipsoid, i.e. with squared Mahalanobis distance <= chi2_3(0.6827)
+  C68_sigma_n  scatter of C68 over Gaussian clouds of the same sample count n
+               (simulated: the ellipsoid is fitted to the very samples tested, so
+               the spread is not binomial)
+  Psi          standardized coverage deviation (C68 - 0.6827) / C68_sigma_n;
+               > 0 conservative, < 0 over-confident; flagged when Psi < -2
+  eta          secondary-peak ratio: the depth samples are smoothed into a
+               density f (0.05 km bins, Gaussian kernel sigma = 0.5 km, cut at
+               4 sigma); eta = f(z_out) / f(z_max), z_max the highest peak of f
+               and z_out the highest peak outside [z - ERZ, z + ERZ], with z the
+               reported depth (expect_z) and ERZ = true_erz. 0 when no peak lies
+               outside, 1 when the highest peak itself does; flagged when
+               eta >= 0.10 (threshold calibrated in the report by injecting
+               secondary maxima)
 
-`dip_stat` says only *whether* a second mode exists, never how far away it is:
-the dip is a vertical sup-distance on the ECDF and is invariant under affine
-rescaling of the depth axis, so modes 0.5 km apart and modes 50 km apart give
-the same statistic and the same p-value. `dip_sep_km` carries the physical scale
-the dip structurally cannot, which is why rejection needs both (see depth_dip).
+The flags are not stored: `export_quakeml.classify` applies the two thresholds
+(PSI_FLAG, ETA_FLAG, from NLL_run/quality_flags.py) when it sets `pyr:usable`.
 
-J and C68 are meaningless without an n-matched Gaussian null: the k-NN entropy
-estimator is biased in a sample-size-dependent way, and the C68 null spread is
-NOT binomial (mu/Sigma are fitted on the very samples being tested, which
-suppresses the scatter). `gaussian_null` simulates both per distinct n; the
-resulting `J_null_p95` / `C68_sigma_n` columns are what make a later cut a
-one-line comparison.
+Earlier versions wrote the negentropy J, an exp(-J) also named Psi, its null
+J_null_p95, and a Hartigan dip test (dip_stat, dip_pval, dip_sep_km,
+dip_reject). They are gone, and a re-run drops them from an old CSV
+(LEGACY_COLUMNS) so the old exp(-J) can never be read as the new Psi.
 
 Once the columns are written, the same run also saves the diagnostic figures that
-show how the metrics relate to the classical quality indicators (RMS, Nphs, Gap,
-Dist, depth), how the published error (true_erh/true_erz) relates to both, and
+show how Psi and eta relate to the classical quality indicators (RMS, Nphs, Gap,
+Dist, depth), how the reported error (true_erh/true_erz) relates to both, and
 how everything varies in space, in complem_figures/pdf_metrics/.
 
-Environment: needs `diptest` (imported lazily, only by depth_dip) -> seisbench_env.
-The figures additionally need matplotlib/seaborn/plotly, all imported lazily so a
-missing plotting stack can never cost the metrics.
+Environment: seisbench_env. The figures additionally need
+matplotlib/seaborn/plotly, all imported lazily so a missing plotting stack can
+never cost the metrics.
 
 Usage
 -----
@@ -55,20 +57,18 @@ import os
 import re
 import struct
 import sys
-import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 
 import numpy as np
 import pandas as pd
-from scipy.spatial import cKDTree
-from scipy.special import digamma, gammaln
 from scipy.stats import chi2 as chi2dist
 from scipy.stats import rankdata, spearmanr
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from complem_figures.basemap_lines import draw_relief  # noqa: E402
+from NLL_run.quality_flags import ETA_FLAG, PSI_FLAG  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Module paths
@@ -83,22 +83,17 @@ logger = logging.getLogger('pdf_metrics')
 
 # Columns this module writes. Listed so a re-run can drop them before
 # recomputing, which is what keeps the CLI idempotent.
-METRIC_COLUMNS = [
-    'ellipsoidVolume', 'n_scat', 'J', 'Psi', 'C68',
-    'J_null_p95', 'C68_sigma_n', 'dip_stat', 'dip_pval', 'dip_sep_km', 'dip_reject',
-]
+METRIC_COLUMNS = ['ellipsoidVolume', 'n_scat', 'C68', 'C68_sigma_n', 'Psi', 'eta']
 
-_KNN_K        = 5      # k for the Kozachenko-Leonenko entropy estimator
+# Written by earlier versions (negentropy, exp(-J) also named Psi, dip test):
+# dropped on a re-run. 'Psi' is in both lists: an old CSV's Psi is exp(-J).
+LEGACY_COLUMNS = ['J', 'Psi', 'J_null_p95', 'dip_stat', 'dip_pval', 'dip_sep_km', 'dip_reject']
+
 _NULL_SIMS    = 500    # Gaussian clouds simulated per distinct n
-_DIP_COMMON_N = 400    # common subsample size for the dip test (< observed min n)
-_DIP_ALPHA    = 0.05
 
-# The modal interval must be wider than this multiple of the depth error the
-# catalog publishes (true_erz) before multimodality is worth rejecting over.
-# At 1.0 a mode sits a full sigma from the reported depth, i.e. at the edge of
-# the quoted confidence. Raising it to 2.0 makes the criterion vacuous: the
-# width/true_erz ratio tops out near 2.24 over this catalog.
-_DIP_SEP_ERZ_FACTOR = 1.0
+_ETA_SIGMA_KM = 0.5    # Gaussian kernel of the smoothed depth density
+_ETA_BIN_KM   = 0.05   # histogram bin the kernel is convolved with
+_ETA_CUT      = 4.0    # kernel truncated at this many sigma
 
 # Coverage the confidence ellipsoid is built for: erf(1/sqrt(2)) = 0.6827, exactly
 # one sigma, not a flat 0.68 — the same constant merge_regional_results.py scales
@@ -241,42 +236,6 @@ def whiten(xyz):
     return centred @ (eigvecs * eigvals ** -0.5) @ eigvecs.T
 
 
-def negentropy(white, k=_KNN_K):
-    """
-    Negentropy J = KL(p || N(mu, Sigma)) in nats, from pre-whitened samples.
-
-    Kozachenko-Leonenko k-NN differential entropy estimator:
-        H = -psi(k) + psi(n) + log(c_d) + (d/n) * sum(log(eps_i))
-    with eps_i the distance to the i-th sample's k-th neighbour and c_d the
-    volume of the unit d-ball. After whitening the reference is the standard
-    normal, so J = 0.5*d*log(2*pi*e) - H.
-
-    Duplicate samples would give log(0); they are jittered far below the NLLoc
-    grid spacing rather than dropped, so n (and hence the matching null) is
-    unchanged.
-    """
-    n, d = white.shape
-    eps = _knn_radius(white, k)
-    if eps is None:
-        return np.nan
-
-    log_unit_ball = (d / 2) * np.log(np.pi) - gammaln(d / 2 + 1)
-    entropy = (-digamma(k) + digamma(n) + log_unit_ball
-               + (d / n) * np.sum(np.log(eps)))
-    return float(0.5 * d * np.log(2 * np.pi * np.e) - entropy)
-
-
-def _knn_radius(white, k, _rng=np.random.default_rng(0)):
-    """Distance to each sample's k-th neighbour, jittering duplicates away from 0."""
-    for attempt in range(3):
-        distances, _ = cKDTree(white).query(white, k=k + 1)
-        eps = distances[:, k]
-        if np.all(eps > 0):
-            return eps
-        white = white + _rng.normal(scale=1e-6, size=white.shape)
-    return None
-
-
 def coverage_68(white):
     """
     Fraction of samples inside the nominal one-sigma Gaussian confidence ellipsoid.
@@ -294,17 +253,13 @@ _null_cache = {}
 
 def gaussian_null(n, n_sim=_NULL_SIMS, seed=0):
     """
-    Simulate the n-matched Gaussian null for J and C68.
+    Standard deviation of C68 over `n_sim` genuinely Gaussian clouds of size n,
+    run through the identical whitening + coverage pipeline.
 
-    Returns (J_p95, C68_sigma): the 95th percentile of J and the standard
-    deviation of C68 over `n_sim` genuinely Gaussian clouds of size n, run
-    through the identical whitening + estimator pipeline.
-
-    This is not optional. The k-NN entropy estimator's bias depends on n, so a
-    fixed J threshold would flag sparsely-sampled events for reasons unrelated
-    to their PDFs. And the C68 spread is not binomial: sqrt(.68*.32/n)
-    overestimates it (0.021 vs ~0.012 at n=479) because mu and Sigma are
-    estimated from the same samples being tested.
+    Not binomial: sqrt(.68*.32/n) overestimates it (0.021 vs ~0.012 at n=479)
+    because mu and Sigma are estimated from the same samples being tested.
+    The draws are those of the earlier version (same seed, same order), so
+    C68_sigma_n is unchanged by the removal of J.
 
     Cached per n — the catalog holds only ~82 distinct sample counts.
     """
@@ -313,75 +268,70 @@ def gaussian_null(n, n_sim=_NULL_SIMS, seed=0):
         return _null_cache[key]
 
     rng = np.random.default_rng(seed + n)
-    j_values = np.empty(n_sim)
     c_values = np.empty(n_sim)
     for i in range(n_sim):
-        white = whiten(rng.standard_normal((n, 3)))
-        j_values[i] = negentropy(white)
-        c_values[i] = coverage_68(white)
+        c_values[i] = coverage_68(whiten(rng.standard_normal((n, 3))))
 
-    result = (float(np.nanpercentile(j_values, 95)), float(np.nanstd(c_values, ddof=1)))
+    result = float(np.nanstd(c_values, ddof=1))
     _null_cache[key] = result
     return result
 
 
-def depth_dip(depths, public_id, common_n=_DIP_COMMON_N):
+def smoothed_depth_density(depths, sigma=_ETA_SIGMA_KM, bin_km=_ETA_BIN_KM, cut=_ETA_CUT):
     """
-    Hartigan's dip test on the depth marginal, at a catalog-wide common n.
+    Depth density f of the location samples: a histogram in `bin_km` bins
+    convolved with a Gaussian kernel of standard deviation `sigma`, truncated at
+    `cut` sigma. Unnormalized (only ratios of f are used).
 
-    Returns (statistic, p-value, modal-interval width in km).
-
-    A small p-value means the depth PDF has more than one mode, but that alone
-    is not grounds for rejection: the dip is a vertical distance on the ECDF and
-    is invariant under affine rescaling of x, so it cannot tell modes 0.5 km
-    apart from modes 50 km apart. Where both modes sit inside the quoted depth
-    error, `depth +/- true_erz` already covers them and is an honest statement.
-
-    The third return value supplies the scale the statistic is blind to.
-    Hartigan's algorithm reports the interval over which the ECDF is being
-    flattened — the region carrying the departure from unimodality — and its
-    width is in the units of the input, i.e. km. `compute_metrics` combines the
-    two into the reject flag; neither one decides on its own.
-
-    The dip test's power grows with n, so p-values from different sample sizes
-    are not comparable. Every event is therefore subsampled to `common_n`
-    (below the smallest observed scatter count) using an RNG seeded from its
-    publicId — deterministic across runs and independent between events.
+    Returns (bin centres, f).
     """
-    from diptest import diptest      # lazy: only this function needs seisbench_env
+    depths = np.asarray(depths, dtype=float)
+    low, high = depths.min() - cut * sigma, depths.max() + cut * sigma
+    edges = np.arange(low, high + bin_km, bin_km)
+    counts, _ = np.histogram(depths, edges)
+    centres = 0.5 * (edges[1:] + edges[:-1])
+    half = int(cut * sigma / bin_km)
+    kernel = np.exp(-0.5 * (np.arange(-half, half + 1) * bin_km / sigma) ** 2)
+    return centres, np.convolve(counts, kernel, mode='same').astype(float)
 
-    if len(depths) < common_n:
-        return np.nan, np.nan, np.nan
 
-    rng = np.random.default_rng(zlib.crc32(public_id.encode()))
-    subsample = depths[rng.choice(len(depths), size=common_n, replace=False)]
-    # `xl`/`xu` are the interval's values; `lo`/`hi` would be indices into
-    # diptest's own sorted copy of the input (sort_x defaults to True).
-    stat, pval, res = diptest(np.asarray(subsample, dtype=np.float64), full_output=True)
-    return float(stat), float(pval), float(res['xu'] - res['xl'])
+def secondary_peak_ratio(depths, depth, erz):
+    """
+    Secondary-peak ratio eta of one event (D4.2 Eq. 3.5).
+
+    Peaks are the local maxima of `smoothed_depth_density` (rising then
+    non-rising, f > 0). eta = height of the highest peak with
+    |z_peak - depth| > erz, divided by the height of the highest peak; 0 when
+    no peak lies outside [depth - erz, depth + erz], 1 when the highest peak
+    itself does. NaN when depth or erz is missing.
+    """
+    if not (np.isfinite(depth) and np.isfinite(erz)) or len(depths) == 0:
+        return np.nan
+    centres, density = smoothed_depth_density(depths)
+    step = np.diff(density)
+    peaks = np.where((np.r_[0, step] > 0) & (np.r_[step, 0] <= 0) & (density > 0))[0]
+    if not len(peaks):
+        return np.nan
+    top = density[peaks].max()
+    outside = [density[q] / top for q in peaks if abs(centres[q] - depth) > erz]
+    return float(max(outside)) if outside else 0.0
 
 
 def _blank_metrics():
-    """All-NaN metrics for an event whose cloud could not be evaluated.
-
-    Excludes `ellipsoidVolume` (computed from the CSV, not the cloud) and
-    `dip_reject` (derived later, once true_erz is in reach).
-    """
-    return {col: np.nan for col in METRIC_COLUMNS
-            if col not in ('ellipsoidVolume', 'dip_reject')}
+    """All-NaN metrics for an event whose cloud could not be evaluated
+    (`ellipsoidVolume` comes from the CSV, not the cloud)."""
+    return {col: np.nan for col in METRIC_COLUMNS if col != 'ellipsoidVolume'}
 
 
-def event_metrics(scat_path, public_id):
+def event_metrics(scat_path, public_id, depth, erz):
     """
     Compute every per-event metric for one .scat file.
 
-    `dip_reject` is deliberately not produced here: the rule needs `true_erz`,
-    which lives in the result CSV and not in the scatter cloud, so it is derived
-    in `compute_metrics` once the two are side by side. This keeps the function a
-    pure map from one .scat to its own metrics.
+    depth, erz : reported depth (expect_z) and true_erz of the event, from the
+                 result CSV — eta is measured against the reported uncertainty.
 
-    On failure every metric is NaN, and the NaN in `dip_pval` is what marks the
-    event as unevaluated downstream.
+    On failure every metric is NaN; a NaN `n_scat` marks the event as
+    unevaluated downstream.
     """
     blank = _blank_metrics()
 
@@ -393,26 +343,21 @@ def event_metrics(scat_path, public_id):
 
     xyz = scat_xyz(scat)
     n_samples = len(xyz)
+    eta = secondary_peak_ratio(xyz[:, 2], depth, erz)
     white = whiten(xyz)
     if white is None:
         logger.warning(f'{public_id}: singular covariance over {n_samples} samples')
-        return {**blank, 'n_scat': n_samples}
+        return {**blank, 'n_scat': n_samples, 'eta': eta}
 
-    j_value = negentropy(white)
     c68 = coverage_68(white)
-    j_null_p95, c68_sigma = gaussian_null(n_samples)
-    dip_stat, dip_pval, dip_sep = depth_dip(xyz[:, 2], public_id)
+    c68_sigma = gaussian_null(n_samples)
 
     return {
         'n_scat':      n_samples,
-        'J':           j_value,
-        'Psi':         float(np.exp(-j_value)) if np.isfinite(j_value) else np.nan,
         'C68':         c68,
-        'J_null_p95':  j_null_p95,
         'C68_sigma_n': c68_sigma,
-        'dip_stat':    dip_stat,
-        'dip_pval':    dip_pval,
-        'dip_sep_km':  dip_sep,
+        'Psi':         (c68 - _NOMINAL_COVERAGE) / c68_sigma if c68_sigma > 0 else np.nan,
+        'eta':         eta,
     }
 
 
@@ -435,7 +380,7 @@ _VOXEL_WINDOW    = 1
 _VOXEL_MIN_COUNT = 5
 _N_CURVE_BINS    = 20            # equal-count bins behind each median curve
 _CLIP_PCT        = (0.5, 99.5)   # x-axis clip of the 1-D panels
-_REJECT_RATE_FLOOR = 5.0         # % — keeps a near-zero dip row from scaling up to noise
+_REJECT_RATE_FLOOR = 5.0         # % — keeps a near-zero flag-rate axis from scaling up to noise
 
 
 def windowed_stat_grid(coords, values, ranges, bin_sizes,
@@ -518,9 +463,8 @@ def windowed_stat_grid(coords, values, ranges, bin_sizes,
 # longitude are deliberately absent — a 1-D latitude panel marginalizes over
 # longitude and hides exactly the structure the maps below are there to show.
 _METRIC_ROWS = [
-    ('Psi',      r'$\Psi$'),
-    ('C68',      r'$C_{68}$'),
-    ('dip_stat', 'Dip statistic'),
+    ('Psi', r'$\Psi$ (standardized coverage deviation)'),
+    ('eta', r'$\eta$ (secondary-peak ratio)'),
 ]
 
 _PREDICTORS = [
@@ -531,14 +475,8 @@ _PREDICTORS = [
     ('Dist',  'Nearest station distance (km)',  'linear'),
 ]
 
-# The inverse view: the error the catalog actually publishes, against every
-# indicator that might predict it — the classical four plus the PDF metrics.
-#
-# Psi rather than J: Psi = exp(-J) is monotone in J, so the rank correlation is
-# identical up to sign, and Psi is bounded (0, 1]. Raw C68 rather than the
-# null-normalized C68_z the maps use: here C68 is an x-axis, not a cell median
-# mixing sample counts, and the raw fraction carries a readable reference at
-# 0.6827 (the two differ by rho = 0.001 over this catalog).
+# The inverse view: the error the catalog actually reports, against every
+# indicator that might predict it — the classical four plus the two PDF metrics.
 _ERROR_ROWS = [
     ('true_erh', 'ERH (km)'),
     ('true_erz', 'ERZ (km)'),
@@ -550,50 +488,39 @@ _ERROR_PREDICTORS = [
     ('Nphs', 'Phase count',            'linear'),
     ('Dist', 'Nearest station distance (km)', 'linear'),
     ('Psi',  r'$\Psi$',                'linear'),
-    ('C68',  r'$C_{68}$',              'linear'),
+    ('eta',  r'$\eta$',                'linear'),
 ]
 
 # Held fixed in the partial correlation of every _ERROR_PREDICTORS panel.
 _ERROR_CONTROL = 'Nphs'
 
-# Map panels. C68 is mapped as its null-normalized z-score and not as the raw
-# fraction: a cell median mixes events with different sample counts, and only
-# the z-score puts them on a common scale (see _add_null_columns).
+# Map panels: the median Psi, and the rate of each flag (in %).
 _MAP_METRICS = [
-    {'column': 'Psi',        'stat': np.median, 'scale': 1.0,
-     'label': r'median $\Psi$',
-     'cmap': 'viridis', 'vmin': 0.0, 'vmax': 1.0,
-     'plotly_cmap': 'Viridis', 'plotly_reverse': False},
-    {'column': 'C68_z',      'stat': np.median, 'scale': 1.0,
-     'label': r'median $(C_{68}-0.6827)\,/\,\sigma_n$',
+    {'column': 'Psi',      'stat': np.median, 'scale': 1.0,
+     'label': r'median $\Psi = (C_{68}-0.6827)\,/\,\sigma_n$',
      'cmap': 'RdBu', 'vmin': -10.0, 'vmax': 10.0,
      'plotly_cmap': 'RdBu', 'plotly_reverse': False},
-    {'column': 'dip_reject', 'stat': np.mean,   'scale': 100.0,
-     'label': r'reject rate (%): bimodal & sep > $ERZ$',
+    {'column': 'psi_flag', 'stat': np.mean,   'scale': 100.0,
+     'label': rf'flag rate (%): $\Psi < {PSI_FLAG:g}$',
+     'cmap': 'magma_r', 'vmin': 0.0, 'vmax': None,
+     'plotly_cmap': 'Magma', 'plotly_reverse': True},
+    {'column': 'eta_flag', 'stat': np.mean,   'scale': 100.0,
+     'label': rf'flag rate (%): $\eta \geq {ETA_FLAG:g}$',
      'cmap': 'magma_r', 'vmin': 0.0, 'vmax': None,
      'plotly_cmap': 'Magma', 'plotly_reverse': True},
 ]
 
 
-def _add_null_columns(df):
+def _add_flag_columns(df):
     """
-    Working copy carrying the null-normalized quantities the maps colour by.
-
-    J and C68 are only readable against the Gaussian null simulated at the
-    event's own sample count, so the maps never plot them raw:
-
-      J_ratio = J / J_null_p95            > 1 -> non-Gaussian beyond the null
-      C68_z   = (C68 - 0.6827) / C68_sigma_n  < 0 -> over-confident, in null sigmas
-
-    Both nulls come from the event's own row, never from a catalog-wide
-    constant: n_scat happens to be near-constant in the current run, but a
-    different LOCSEARCH setting or catalog will not be that uniform.
-
-    Kept out of the CSV on purpose — METRIC_COLUMNS is a documented contract.
+    Working copy carrying the two flags as floats (NaN where the metric is),
+    so the maps can average them into rates. Kept out of the CSV on purpose:
+    METRIC_COLUMNS is a documented contract and export_quakeml applies the
+    thresholds itself.
     """
     data = df.copy()
-    data['J_ratio'] = data['J'] / data['J_null_p95']
-    data['C68_z'] = (data['C68'] - _NOMINAL_COVERAGE) / data['C68_sigma_n']
+    data['psi_flag'] = (data['Psi'] < PSI_FLAG).astype(float).where(data['Psi'].notna())
+    data['eta_flag'] = (data['eta'] >= ETA_FLAG).astype(float).where(data['eta'].notna())
     return data
 
 
@@ -616,20 +543,16 @@ def _quantile_bins(x, n_bins=_N_CURVE_BINS):
 
 def _reject_rate_ceiling(data):
     """
-    Shared upper limit (%) for the reject-rate twin axis of the dip row.
+    Shared upper limit (%) for the eta flag-rate twin axis of the eta row.
 
     One cap across the whole row, so the five panels stay comparable with each
-    other rather than each auto-scaling to its own range. Data-driven because
-    the rate follows the reject rule: it is ~1.4% catalog-wide under the
-    two-condition rule, which a fixed 0-100 axis would flatten onto the floor.
-
-    Mirrors the dropna/log/clip/bin sequence of _plot_panel so the cap really
-    bounds what gets drawn.
+    other rather than each auto-scaling to its own range. Mirrors the
+    dropna/log/clip/bin sequence of _plot_panel so the cap really bounds what
+    gets drawn.
     """
     peak = 0.0
     for predictor, _, scale in _PREDICTORS:
-        panel = data[[predictor, 'dip_stat', 'dip_reject']].dropna(
-            subset=[predictor, 'dip_stat'])
+        panel = data[[predictor, 'eta', 'eta_flag']].dropna(subset=[predictor, 'eta'])
         if scale == 'log':
             panel = panel[panel[predictor] > 0]
         if panel.empty:
@@ -641,36 +564,32 @@ def _reject_rate_ceiling(data):
         if bin_index is None:
             continue
         rates = pd.Series(
-            panel['dip_reject'].to_numpy(dtype=float)[keep]).groupby(bin_index).mean()
+            panel['eta_flag'].to_numpy(dtype=float)[keep]).groupby(bin_index).mean()
         peak = max(peak, 100 * float(rates.max()))
     return max(_REJECT_RATE_FLOOR, 1.15 * peak)
 
 
 def _metric_ylim(metric, y):
-    """y-axis limits for a 1-D panel: fixed for the bounded Psi, robust otherwise."""
-    if metric == 'Psi':
+    """y-axis limits for a 1-D panel: eta is bounded [0, 1]; Psi clipped to its
+    central range, widened to show the flag threshold."""
+    if metric == 'eta':
         return 0.0, 1.05
-    if metric == 'C68':
-        return float(np.nanpercentile(y, 0.2)), float(min(1.0, np.nanpercentile(y, 99.8)))
-    return 0.0, float(np.nanpercentile(y, 99.5))
+    low, high = np.nanpercentile(y, _CLIP_PCT)
+    return float(min(low, PSI_FLAG - 2.5)), float(high)
 
 
 def _plot_panel(ax, data, metric, predictor, log_x, twin_label, reject_ylim=100.0):
     """
-    One metric-vs-indicator panel: density + median curve + the event-wise null.
+    One metric-vs-indicator panel: density + median curve + flag reference.
 
     Density is a log-count hexbin (46 k events make a raw scatter a solid
-    block), the blue curve is the median with its IQR band over equal-count
-    bins of the predictor, and the red overlay is the Gaussian null of that
-    same bin — computed from the J_null_p95 / C68_sigma_n of the events *in
-    the bin*, so it bends by itself if n_scat correlates with the predictor.
-
-    The dip row has no null line (the dip test is already n-controlled by the
-    common subsample in depth_dip); it carries on a right-hand axis the per-bin
-    rate of the two-condition reject rule — bimodal *and* the modes further
-    apart than true_erz — scaled to `reject_ylim`, shared across the row.
+    block) and the blue curve is the median with its IQR band over equal-count
+    bins of the predictor. Psi row: the Gaussian null is Psi ~ 0 with unit
+    spread by construction, drawn as the +/-2 band, with the flag threshold
+    Psi = PSI_FLAG dashed. Eta row: the per-bin rate of eta >= ETA_FLAG on a
+    right-hand axis, scaled to `reject_ylim`, shared across the row.
     """
-    columns = [predictor, metric, 'J_null_p95', 'C68_sigma_n', 'dip_reject']
+    columns = [predictor, metric, 'eta_flag']
     panel = data[columns].dropna(subset=[predictor, metric])
     if log_x:
         panel = panel[panel[predictor] > 0]
@@ -693,14 +612,18 @@ def _plot_panel(ax, data, metric, predictor, log_x, twin_label, reject_ylim=100.
     ax.hexbin(x, y, gridsize=45, bins='log', cmap='Greys', mincnt=1,
               xscale='log' if log_x else 'linear', extent=extent, zorder=1)
 
+    if metric == 'Psi':
+        ax.axhspan(-2.0, 2.0, color='crimson', alpha=0.12, lw=0, zorder=2)
+        ax.axhline(PSI_FLAG, color='crimson', ls='--', lw=1.2, zorder=5)
+    else:
+        ax.axhline(ETA_FLAG, color='crimson', ls=':', lw=1.0, zorder=5)
+
     bin_index, centres = _quantile_bins(x)
     if bin_index is not None:
         binned = pd.DataFrame({
             'bin':    bin_index,
             'metric': y,
-            'null_j': panel['J_null_p95'].to_numpy(dtype=float),
-            'null_c': panel['C68_sigma_n'].to_numpy(dtype=float),
-            'reject': panel['dip_reject'].to_numpy(dtype=float),
+            'flag':   panel['eta_flag'].to_numpy(dtype=float),
         }).groupby('bin')
 
         centre = centres[binned['metric'].median().index.to_numpy()]
@@ -708,24 +631,14 @@ def _plot_panel(ax, data, metric, predictor, log_x, twin_label, reject_ylim=100.
                         color='tab:blue', alpha=0.25, lw=0, zorder=3)
         ax.plot(centre, binned['metric'].median(), color='tab:blue', lw=2, zorder=4)
 
-        if metric == 'Psi':
-            # Psi of a genuinely Gaussian cloud of the same size: exp(-J_null_p95).
-            ax.plot(centre, np.exp(-binned['null_j'].median()),
-                    color='crimson', ls='--', lw=1.2, zorder=5)
-        elif metric == 'C68':
-            sigma = binned['null_c'].median().to_numpy()
-            ax.axhline(_NOMINAL_COVERAGE, color='crimson', ls='--', lw=1.2, zorder=5)
-            ax.fill_between(centre,
-                            _NOMINAL_COVERAGE - 3 * sigma, _NOMINAL_COVERAGE + 3 * sigma,
-                            color='crimson', alpha=0.15, lw=0, zorder=2)
-        else:
+        if metric == 'eta':
             twin = ax.twinx()
-            twin.plot(centre, 100 * binned['reject'].mean(),
+            twin.plot(centre, 100 * binned['flag'].mean(),
                       color='crimson', ls='--', lw=1.2, zorder=5)
             twin.set_ylim(0, reject_ylim)
             twin.grid(False)
             if twin_label:
-                twin.set_ylabel(r'reject rate (%): bimodal & sep > $ERZ$', color='crimson')
+                twin.set_ylabel(rf'flag rate (%): $\eta \geq {ETA_FLAG:g}$', color='crimson')
             else:
                 twin.set_yticklabels([])
 
@@ -741,7 +654,7 @@ def _plot_panel(ax, data, metric, predictor, log_x, twin_label, reject_ylim=100.
 
 
 def _generate_predictor_figure(data, run_name, output_path):
-    """3 metrics x 5 quality indicators, one PDF."""
+    """2 metrics x 5 quality indicators, one PDF."""
     import matplotlib.pyplot as plt
     import seaborn as sns
 
@@ -765,7 +678,8 @@ def _generate_predictor_figure(data, run_name, output_path):
 
     fig.suptitle(f'Location-PDF quality metrics vs. classical quality indicators — {run_name}\n'
                  r'grey = event density (log counts) · blue = median + IQR over equal-count bins · '
-                 'red = per-bin Gaussian null (dip row: bimodal & sep > ERZ reject rate, right axis)',
+                 rf'red: $\Psi$ row ±2 null band and flag at {PSI_FLAG:g}; '
+                 rf'$\eta$ row flag rate ($\eta \geq {ETA_FLAG:g}$, right axis)',
                  fontweight='bold')
     plt.savefig(output_path)
     plt.close(fig)
@@ -867,21 +781,19 @@ def _plot_error_panel(ax, data, error_col, predictor, log_x, y_lim):
 
 def _plot_error_box_panel(ax, data, error_col, y_lim):
     """
-    The dip column of the error figure: published error split by dip_reject.
+    The flag column of the error figure: reported error of the events kept
+    versus those flagged by Psi < PSI_FLAG or eta >= ETA_FLAG (the
+    `pyr:usable` rule of export_quakeml, events without metrics left out).
 
-    dip_reject is binary and heavily unbalanced (661 rejected of 46 224), so a
-    hexbin would draw two vertical stripes and a rho would compress a large
-    median shift into a small number. Two boxes with their medians and counts
-    show the actual effect: ERH 0.58 -> 1.61 km, ERZ 1.04 -> 3.72 km.
-
-    Outliers are hidden — the whiskers already reach the row's clipped y-range,
-    and 46 k flier points would black out the panel.
+    Binary and unbalanced, so two boxes with their medians and counts show the
+    effect better than a hexbin and a rho. Outliers are hidden — the whiskers
+    already reach the row's clipped y-range.
     """
-    panel = data[[error_col, 'dip_reject']].dropna(subset=[error_col])
+    panel = data[[error_col, 'psi_flag', 'eta_flag']].dropna()
     panel = panel[panel[error_col] > 0]
-    rejected = panel['dip_reject'].astype(bool)
-    groups = [panel.loc[~rejected, error_col].to_numpy(dtype=float),
-              panel.loc[rejected, error_col].to_numpy(dtype=float)]
+    flagged = (panel['psi_flag'] > 0) | (panel['eta_flag'] > 0)
+    groups = [panel.loc[~flagged, error_col].to_numpy(dtype=float),
+              panel.loc[flagged, error_col].to_numpy(dtype=float)]
 
     ax.set_facecolor('white')
     if not all(len(group) for group in groups):
@@ -902,18 +814,18 @@ def _plot_error_box_panel(ax, data, error_col, y_lim):
     ax.set_yscale('log')
     ax.set_xticks([0, 1])
     ax.set_xticklabels([f'kept\nN = {len(groups[0]):,}',
-                        f'rejected\nN = {len(groups[1]):,}'])
+                        f'flagged\nN = {len(groups[1]):,}'])
     ax.set_xlim(-0.6, 1.6)
     ax.set_ylim(*y_lim)
 
 
 def _generate_error_figure(data, run_name, output_path):
-    """2 published-error rows x (6 indicators + the dip-reject split), one PDF."""
+    """2 reported-error rows x (6 indicators + the flag split), one PDF."""
     import matplotlib.pyplot as plt
     import seaborn as sns
 
     sns.set_theme()
-    n_cols = len(_ERROR_PREDICTORS) + 1      # + the dip-reject box panel
+    n_cols = len(_ERROR_PREDICTORS) + 1      # + the flag box panel
     fig, axes = plt.subplots(len(_ERROR_ROWS), n_cols,
                              figsize=(4.2 * n_cols, 3.6 * len(_ERROR_ROWS)),
                              layout='constrained', squeeze=False)
@@ -932,9 +844,9 @@ def _generate_error_figure(data, run_name, output_path):
 
         _plot_error_box_panel(axes[row][-1], data, error_col, y_lim)
         if last_row:
-            axes[row][-1].set_xlabel('Dip-validity test')
+            axes[row][-1].set_xlabel(rf'$\Psi < {PSI_FLAG:g}$ or $\eta \geq {ETA_FLAG:g}$')
 
-    fig.suptitle(f'Published location error vs. quality indicators and PDF metrics — {run_name}\n'
+    fig.suptitle(f'Reported location error vs. quality indicators and PDF metrics — {run_name}\n'
                  r'grey = event density (log counts) · blue = median + IQR over equal-count bins · '
                  r'$\rho$ = Spearman, $\rho\,|\,$Nphs = the same with the phase count held fixed '
                  '(log error axis, shared across each row)',
@@ -981,7 +893,7 @@ def _map_grid(data, spec, window_size):
 
 
 def _generate_gridmap_figure(data, run_name, output_path, relief=False):
-    """Whole-depth lon/lat map of the three metrics, one row each."""
+    """Whole-depth lon/lat map of the three map metrics, one row each."""
     import matplotlib.pyplot as plt
     import seaborn as sns
 
@@ -999,7 +911,7 @@ def _generate_gridmap_figure(data, run_name, output_path, relief=False):
         ax.set_ylabel('Latitude')
 
     fig.suptitle(f'Location-PDF quality metrics across the Pyrenees — {run_name}\n'
-                 f'windowed median over {_MAP_BIN_SIZE}° cells '
+                 f'windowed median / rate over {_MAP_BIN_SIZE}° cells '
                  f'(±{_MAP_WINDOW} cells), cells with < {_MAP_MIN_COUNT} events blank',
                  fontweight='bold')
     plt.savefig(output_path)
@@ -1115,7 +1027,7 @@ def generate_figures(df, run_name, figure_dir=None, relief=True):
     """
     figure_dir = figure_dir or _DEFAULT_FIG_DIR
     os.makedirs(figure_dir, exist_ok=True)
-    data = _add_null_columns(df)
+    data = _add_flag_columns(df)
 
     outputs = []
     for name, builder in (('metrics_vs_quality', _generate_predictor_figure),
@@ -1192,7 +1104,7 @@ def compute_metrics(params):
     logger.info(f'Run name   : {params.run_name}')
 
     df = pd.read_csv(params.result_csv, skipinitialspace=True)
-    df = df.drop(columns=[c for c in METRIC_COLUMNS if c in df.columns])
+    df = df.drop(columns=[c for c in set(METRIC_COLUMNS + LEGACY_COLUMNS) if c in df.columns])
 
     df['ellipsoidVolume'] = (4 / 3 * np.pi * df['EllipsoidLen1']
                              * df['EllipsoidLen2'] * df['EllipsoidLen3'])
@@ -1201,31 +1113,26 @@ def compute_metrics(params):
     logger.info(f'Indexed {len(index)} scatter clouds across {len(params.zones)} zones')
     print(f'Indexed {len(index)} scatter clouds')
 
+    # eta is measured against the reported depth and its uncertainty: the
+    # expectation (expect_z, = depth since SAVE_NLLOC_EXPECTATION) and true_erz
+    depth_col = 'expect_z' if 'expect_z' in df.columns else 'depth'
     records, missing = [], []
-    for position, (public_id, source) in enumerate(zip(df['publicId'], df['source']), 1):
+    for position, (public_id, source, depth, erz) in enumerate(
+            zip(df['publicId'], df['source'], df[depth_col], df['true_erz']), 1):
         scat_path = index.get((source, public_id))
         if scat_path is None:
             missing.append(public_id)
             records.append(_blank_metrics())
         else:
-            records.append(event_metrics(scat_path, public_id))
+            records.append(event_metrics(scat_path, public_id, float(depth), float(erz)))
         if position % 5000 == 0:
             print(f'  {position}/{len(df)} events')
 
     metrics = pd.DataFrame.from_records(records, index=df.index)
     for column in METRIC_COLUMNS:
-        if column not in ('ellipsoidVolume', 'dip_reject'):
+        if column != 'ellipsoidVolume':
             df[column] = metrics[column]
     df['n_scat'] = df['n_scat'].astype('Int64')      # nullable: NaN where no .scat
-
-    # Reject only a multimodality that is both statistically real and wider than
-    # the depth error the catalog quotes — the dip statistic alone cannot see km.
-    # NaN (unevaluated cloud) compares False throughout, so an unreadable event is
-    # never rejected here; it is caught by the no-metrics test downstream instead.
-    df['dip_reject'] = (
-        (df['dip_pval'] < _DIP_ALPHA)
-        & (df['dip_sep_km'] > _DIP_SEP_ERZ_FACTOR * df['true_erz'])
-    ).fillna(False).astype(bool)
 
     output_path = params.output or params.result_csv
     parent = os.path.dirname(output_path)
@@ -1237,6 +1144,8 @@ def compute_metrics(params):
 
     logger.info(f'Events            : {len(df)}')
     logger.info(f'Without a .scat   : {len(missing)}')
+    logger.info(f'Psi < {PSI_FLAG:g}        : {int((df["Psi"] < PSI_FLAG).sum())}')
+    logger.info(f'eta >= {ETA_FLAG:g}      : {int((df["eta"] >= ETA_FLAG).sum())}')
     for public_id in missing[:50]:
         logger.info(f'  MISSING {public_id}')
     logger.info(f'Output            : {output_path!r}')
@@ -1278,7 +1187,7 @@ def _str2bool(value):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Append location-PDF quality metrics (J, Psi, C68, dip test) '
+        description='Append location-PDF quality metrics (C68, Psi, eta) '
                     'to a merged NLLoc result CSV, and save their diagnostic figures.')
     parser.add_argument('--run-name', default='ssst_run1',
                         help='SSST campaign name (default: ssst_run1)')
