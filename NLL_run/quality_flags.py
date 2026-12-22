@@ -5,7 +5,10 @@ The two location-PDF flag thresholds of the catalog, in one place.
 
 `NLL_run/pdf_metrics.py` computes Psi and eta, `NLL_run/export_quakeml.py`
 sets `pyr:usable` from them, and the figure scripts reproduce that rule; all
-import these constants (dependency-free, so `pygmt_env` scripts can too).
+import these constants. The module itself has no dependency, but
+`import NLL_run.quality_flags` runs NLL_run/__init__.py, which imports the
+whole package (obspy included): a script of an environment without obspy
+(pygmt_env) must load this file by path, as complem_figures/cross_section.py does.
 Definitions: D4.2 (v3), Sect. 3.2, Eqs. 3.4-3.5.
 
   Psi = (C68 - 0.6827) / C68_sigma_n   flagged when Psi < PSI_FLAG

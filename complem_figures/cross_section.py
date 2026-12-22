@@ -67,8 +67,8 @@ Usage
 """
 
 import argparse
+import importlib.util
 import os
-import sys
 from dataclasses import dataclass
 from math import cos, radians, sin
 
@@ -93,10 +93,14 @@ _MODULE_DIR   = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_MODULE_DIR)
 
 # Location-PDF flag thresholds, shared with NLL_run/export_quakeml.py, so that
-# --usable selects exactly the events exported with pyr:usable="true".
-if _PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, _PROJECT_ROOT)
-from NLL_run.quality_flags import is_flagged  # noqa: E402
+# --usable selects exactly the events exported with pyr:usable="true". Loaded by
+# path: `import NLL_run.quality_flags` would run NLL_run/__init__.py, which
+# imports every module of the package (obspy among them, absent from pygmt_env).
+_spec = importlib.util.spec_from_file_location(
+    '_quality_flags', os.path.join(_PROJECT_ROOT, 'NLL_run', 'quality_flags.py'))
+_quality_flags = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_quality_flags)
+is_flagged = _quality_flags.is_flagged
 
 # Fill of events whose uncertainty is unknown (catalogue without errors, or a
 # missing value), so no colour on the section can be mistaken for a measurement.
