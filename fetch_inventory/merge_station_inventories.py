@@ -102,7 +102,7 @@ class MergeInventoryParams:
                                the same physical site (default: 20)
     use_dem            : bool — check every elevation against EU-DEM (OpenTopoData) and
                                replace the missing or distant ones (default: True). The
-                               only step of the pipeline that reaches the network;
+                               only step of this stage that reaches the network;
                                disable it to run offline on the declared elevations.
     """
     folder_path:         str
