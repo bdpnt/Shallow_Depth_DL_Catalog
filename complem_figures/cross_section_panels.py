@@ -22,11 +22,6 @@ Layout
   (ERH or ERZ above `--uncert-h`/`--uncert-v`, or RMS ≥ 0.5 s) are drawn in light
   grey (`REJECTED_FILL`) behind the coloured ones, and counted in the printout
   (D4.2, BD-018).
-* Where the North Pyrenean Fault (`faults/FNP.dat`) or one of the main
-  structures (`faults/structures_lacan.dat`, the traces of `event_maps
-  --structures`) crosses the profile axis, a brown triangle with an abbreviated
-  name marks the crossing at the top of each panel (flat-Earth intersection).
-  Files missing → no marker.
 * Symbol size is the original 0.15 cm rescaled by panel width (the original
   panel is 10 cm wide), so the sections look as dense as before.
 * Catalogue reading (formats 4, 5 and 6), the quality filter, the swath selection
@@ -202,58 +197,6 @@ def _project(lon, lat, depth, cval, p0, p1, half_width, workdir):
     return np.loadtxt(cross_file, ndmin=2)
 
 
-# --- surface crossings of the Fig. 3.1 fault traces (event_maps --structures) ---
-_FAULT_FILES = [os.path.join(_PROJECT_ROOT, 'faults', 'structures_lacan.dat'),
-                os.path.join(_PROJECT_ROOT, 'faults', 'FNP.dat')]
-
-
-def _read_traces(path):
-    segs, name, cur = [], 'NPF' if path.endswith('FNP.dat') else None, []
-    for line in open(path):
-        if line.startswith('#'):
-            continue
-        if line.startswith('>'):
-            if cur:
-                segs.append((name, cur))
-            cur = []
-            t = line[1:].strip()
-            if t and not path.endswith('FNP.dat'):
-                part = t.split(' - ')[1] if ' - ' in t else t
-                name = ''.join(w[0].upper() for w in part.replace('(', '').split() if w[0].isalpha())
-            continue
-        f = line.split()
-        if len(f) >= 2:
-            try:
-                cur.append((float(f[0]), float(f[1])))
-            except ValueError:
-                pass
-    if cur:
-        segs.append((name, cur))
-    return segs
-
-
-def fault_crossings(lon0, lat0, lon1, lat1, length):
-    """(distance along the profile in km, label) where a trace crosses the profile axis (flat Earth)."""
-    k = np.cos(np.radians(lat0)) * 111.19
-    P1 = ((lon1 - lon0) * k, (lat1 - lat0) * 111.19)
-    out = []
-    for path in _FAULT_FILES:
-        if not os.path.exists(path):   # faults/ is not versioned
-            continue
-        for name, pts in _read_traces(path):
-            for (a, b), (c, d) in zip(pts[:-1], pts[1:]):
-                A = ((a - lon0) * k, (b - lat0) * 111.19)
-                B = ((c - lon0) * k, (d - lat0) * 111.19)
-                den = P1[0] * (B[1] - A[1]) - P1[1] * (B[0] - A[0])
-                if abs(den) < 1e-12:
-                    continue
-                t = (A[0] * (B[1] - A[1]) - A[1] * (B[0] - A[0])) / den
-                u = (A[0] * P1[1] - A[1] * P1[0]) / den
-                if 0 <= t <= 1 and 0 <= u <= 1:
-                    out.append((t * length, name or '?'))
-    return out
-
-
 def _location_map(parameters, base):
     """
     Companion map placing the section in the range: the seismicity of
@@ -336,13 +279,6 @@ def generate_figure(parameters):
             )
             fig.plot(x=[0, parameters.length], y=[0, 0], pen='0.25p,gray50')
             label_profile_ends(fig, parameters.azimut, '8p,Helvetica-Bold,black')
-            for dist, name in fault_crossings(p0[0], p0[1], p1[0], p1[1], parameters.length):
-                fig.plot(x=[dist], y=[_PANEL_TOP], style='i0.22c', fill='140/60/20',
-                         pen='0.3p,black', no_clip=True)
-                fig.text(x=dist, y=_PANEL_TOP, text=name, font='6p,Helvetica-Bold,140/60/20',
-                         justify='TC', offset='0c/-0.18c', no_clip=True)
-                if i == 0:
-                    print(f'fault crossing: {name} at {dist:.2f} km')
 
             n_rej = 0
             if metric != 'none' and len(rejected[0]):
