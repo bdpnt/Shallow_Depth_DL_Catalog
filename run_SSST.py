@@ -48,6 +48,25 @@ Usage
     python run_SSST.py --keep-grid       # keep each zone's final SSST grids
     python run_SSST.py --decaff          # let the machine idle-sleep
 
+    # Test mode: every output under the test folder, RESULT/ and obs/ untouched
+    python run_SSST.py --zones 6 --test-dir ~/Desktop/Claude_Tasks/test_S3_015
+    python run_SSST.py --zones 6 --test-dir ~/Desktop/Claude_Tasks/test_S3_030 \
+        --bulletin ~/Desktop/Claude_Tasks/test_S3_030/NLL_result_augmented_S030.obs
+
+Test mode (--test-dir DIR, which must lie outside the repository)
+-----------------------------------------------------------------
+A single-zone run in the repository rewrites that zone's inputs and outputs
+(obs/GLOBAL_<N>_SSST.obs, obs/nlloc_obs/GLOBAL_<N>/, stations/GTSRCE_SSST_<N>.txt,
+run/ssst/, run/ssst_model/, run/ssst_time/, run/ssst_loc/<RUN_NAME>/Pyrenees_<N>_SSST/)
+and, once all six final CSVs exist, RESULT/SSST_result.csv. With --test-dir,
+all of these go to the same relative paths under DIR instead; the repository
+is only read (the bulletin, the station inventory and code map, and the
+NLL-stage control files run/nll/run_<N>_DELAYS.in). The finalization merges
+the zones of this call only, into DIR/RESULT/SSST_result.csv and
+DIR/obs/SSST_result.obs, the PDF-metric figures go to DIR/figures/pdf_metrics/
+and the merge / metrics logs to DIR/logs/.
+--bulletin replaces obs/NLL_result_augmented.obs as the input (any mode).
+
 Unless --decaff is given, the machine is kept awake (caffeinate) for the run.
 """
 
@@ -55,6 +74,7 @@ import argparse
 import glob
 import os
 import shutil
+from dataclasses import dataclass
 
 from run_NLL import _ZONES
 from NLL_run.generate_ssst_runfiles import GenSSSTRunParams, generate_ssst_run
@@ -70,16 +90,49 @@ from NLL_run.keep_awake             import keep_awake
 # ---------------------------------------------------------------------------
 
 _PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-_OBS        = os.path.join(_PROJECT_ROOT, 'obs')
-_NLLOC_OBS  = os.path.join(_OBS, 'nlloc_obs')
-_STATIONS   = os.path.join(_PROJECT_ROOT, 'stations')
-_RUN        = os.path.join(_PROJECT_ROOT, 'run')
-_RUN_NLL    = os.path.join(_RUN, 'nll')
-_RUN_SSST   = os.path.join(_RUN, 'ssst')
-_SSST_MODEL = os.path.join(_RUN, 'ssst_model')
-_SSST_TIME  = os.path.join(_RUN, 'ssst_time')
-_SSST_LOC   = os.path.join(_RUN, 'ssst_loc')
-_RESULT     = os.path.join(_PROJECT_ROOT, 'RESULT')
+_STATIONS     = os.path.join(_PROJECT_ROOT, 'stations')     # read only: inventory, code map
+_RUN_NLL      = os.path.join(_PROJECT_ROOT, 'run', 'nll')   # read only: NLL-stage control files
+_BULLETIN     = os.path.join(_PROJECT_ROOT, 'obs', 'NLL_result_augmented.obs')
+
+
+@dataclass(frozen=True)
+class _Paths:
+    """Every location this stage writes to, rooted at the repository or at a test folder."""
+    root:       str
+    obs:        str
+    nlloc_obs:  str
+    stations:   str     # zone GTSRCE files (written)
+    run_ssst:   str
+    ssst_model: str
+    ssst_time:  str
+    ssst_loc:   str
+    result:     str
+    fig_dir:    str = None   # None -> pdf_metrics default (complem_figures/pdf_metrics/)
+    log_dir:    str = None   # None -> each module's default console_output/
+
+    @classmethod
+    def at(cls, root, test=False):
+        run = os.path.join(root, 'run')
+        return cls(root=root,
+                   obs=os.path.join(root, 'obs'),
+                   nlloc_obs=os.path.join(root, 'obs', 'nlloc_obs'),
+                   stations=os.path.join(root, 'stations'),
+                   run_ssst=os.path.join(run, 'ssst'),
+                   ssst_model=os.path.join(run, 'ssst_model'),
+                   ssst_time=os.path.join(run, 'ssst_time'),
+                   ssst_loc=os.path.join(run, 'ssst_loc'),
+                   result=os.path.join(root, 'RESULT'),
+                   fig_dir=os.path.join(root, 'figures', 'pdf_metrics') if test else None,
+                   log_dir=os.path.join(root, 'logs') if test else None)
+
+
+def _test_paths(test_dir):
+    """Paths of a test run; refuses a folder inside the repository."""
+    root = os.path.realpath(os.path.expanduser(test_dir))
+    repo = os.path.realpath(_PROJECT_ROOT)
+    if os.path.commonpath([root, repo]) == repo:
+        raise ValueError(f'--test-dir must lie outside the repository ({repo})')
+    return _Paths.at(root, test=True)
 
 # ---------------------------------------------------------------------------
 # Campaign configuration — the single place to tune an SSST run
@@ -104,14 +157,14 @@ MIN_PHASES_REFORMATE = 0            # min pick lines per .nlloc_obs event file
 # Per-zone worker
 # ---------------------------------------------------------------------------
 
-def _final_csv(key):
+def _final_csv(paths, key):
     """Path of the zone's final-iteration merged summary CSV."""
-    return os.path.join(_SSST_LOC, RUN_NAME, f'Pyrenees_{key}_SSST',
+    return os.path.join(paths.ssst_loc, RUN_NAME, f'Pyrenees_{key}_SSST',
                         f'loc_ssst_corr{len(CHAR_DISTS)}', f'GLOBAL_{key}',
                         f'Pyrenees_{key}.sum.grid0.loc.csv')
 
 
-def _cleanup_zone_grids(key, iteration_start, finished, keep_grid):
+def _cleanup_zone_grids(paths, key, iteration_start, finished, keep_grid):
     """Delete the zone's travel-time grids once they are no longer used.
 
     run_ssst() already retires them iteration by iteration, leaving a
@@ -139,7 +192,7 @@ def _cleanup_zone_grids(key, iteration_start, finished, keep_grid):
     delete on those calls.
     """
     corr_dirs = sorted(
-        glob.glob(os.path.join(_SSST_LOC, RUN_NAME, f'Pyrenees_{key}_SSST',
+        glob.glob(os.path.join(paths.ssst_loc, RUN_NAME, f'Pyrenees_{key}_SSST',
                                'ssst_corr*')),
         key=lambda path: int(path.rsplit('ssst_corr', 1)[1]))
 
@@ -161,12 +214,12 @@ def _cleanup_zone_grids(key, iteration_start, finished, keep_grid):
             shutil.rmtree(corr_dir)
 
     if iteration_start == 0:
-        shutil.rmtree(os.path.join(_SSST_TIME, f'Pyrenees_{key}'),
+        shutil.rmtree(os.path.join(paths.ssst_time, f'Pyrenees_{key}'),
                       ignore_errors=True)
 
 
-def _process_zone(key, item, iteration_start, iteration_stop, rebuild_grids,
-                  keep_grid):
+def _process_zone(paths, bulletin, key, item, iteration_start, iteration_stop,
+                  rebuild_grids, keep_grid):
     zone_label = f'zone {key}'
     (lat_min, lon_min), (lat_max, lon_max) = item
 
@@ -175,47 +228,47 @@ def _process_zone(key, item, iteration_start, iteration_stop, rebuild_grids,
     # the inputs between iterations of the same run.
     if iteration_start == 0:
         generate_ssst_run(GenSSSTRunParams(
-            fileBulletin    = os.path.join(_OBS, 'NLL_result_augmented.obs'),
+            fileBulletin    = bulletin,
             fileInventory   = os.path.join(_STATIONS, 'GLOBAL_inventory.xml'),
             fileMap         = os.path.join(_STATIONS, 'GLOBAL_code_map.txt'),
-            fileBulletinIn  = os.path.join(_OBS, f'GLOBAL_{key}_SSST.obs'),
-            fileStations    = os.path.join(_STATIONS, f'GTSRCE_SSST_{key}.txt'),
+            fileBulletinIn  = os.path.join(paths.obs, f'GLOBAL_{key}_SSST.obs'),
+            fileStations    = os.path.join(paths.stations, f'GTSRCE_SSST_{key}.txt'),
             fileRunNLL      = os.path.join(_RUN_NLL,  f'run_{key}_DELAYS.in'),
-            fileRunSaveNLL  = os.path.join(_RUN_SSST, f'run_{key}_NLL.in'),
-            fileRunSaveSSST = os.path.join(_RUN_SSST, f'run_{key}_SSST.in'),
-            fileModel       = os.path.join(_SSST_MODEL, f'Pyrenees_{key}', f'Pyrenees_{key}'),
-            fileTime        = os.path.join(_SSST_TIME,  f'Pyrenees_{key}', f'Pyrenees_{key}'),
+            fileRunSaveNLL  = os.path.join(paths.run_ssst, f'run_{key}_NLL.in'),
+            fileRunSaveSSST = os.path.join(paths.run_ssst, f'run_{key}_SSST.in'),
+            fileModel       = os.path.join(paths.ssst_model, f'Pyrenees_{key}', f'Pyrenees_{key}'),
+            fileTime        = os.path.join(paths.ssst_time,  f'Pyrenees_{key}', f'Pyrenees_{key}'),
             latMin_event    = lat_min,
             latMax_event    = lat_max,
             lonMin_event    = lon_min,
             lonMax_event    = lon_max,
             lsphstat        = LSPHSTAT,
-        ))
+        ), log_dir=paths.log_dir)
 
         reformate_obs(ReformateObsParams(
-            fileBulletin = os.path.join(_OBS, f'GLOBAL_{key}_SSST.obs'),
-            outputDir    = os.path.join(_NLLOC_OBS, f'GLOBAL_{key}'),
+            fileBulletin = os.path.join(paths.obs, f'GLOBAL_{key}_SSST.obs'),
+            outputDir    = os.path.join(paths.nlloc_obs, f'GLOBAL_{key}'),
             latMin       = lat_min,
             latMax       = lat_max,
             lonMin       = lon_min,
             lonMax       = lon_max,
             minPhases    = MIN_PHASES_REFORMATE,
-        ))
+        ), log_dir=paths.log_dir)
 
     params = SSSTRunParams(
         runName      = RUN_NAME,
         projectName  = f'Pyrenees_{key}',
         model        = f'Pyrenees_{key}',
         catalog      = f'GLOBAL_{key}',
-        fileRunNLL   = os.path.join(_RUN_SSST, f'run_{key}_NLL.in'),
-        fileRunSSST  = os.path.join(_RUN_SSST, f'run_{key}_SSST.in'),
-        locObs       = os.path.join(_NLLOC_OBS, f'GLOBAL_{key}', '*.nlloc_obs'),
-        stationsFile = os.path.join(_STATIONS, f'GTSRCE_SSST_{key}.txt'),
-        initTimeRoot = os.path.join(_SSST_TIME, f'Pyrenees_{key}', f'Pyrenees_{key}'),
-        outRoot      = _SSST_LOC,
-        tmpDir       = os.path.join(_RUN_SSST, f'tmp_{key}'),
-        logFile      = os.path.join(_RUN_SSST, 'log', f'run_ssst_{key}.log'),
-        ssstListFile = os.path.join(_RUN_SSST, 'ssst.list'),
+        fileRunNLL   = os.path.join(paths.run_ssst, f'run_{key}_NLL.in'),
+        fileRunSSST  = os.path.join(paths.run_ssst, f'run_{key}_SSST.in'),
+        locObs       = os.path.join(paths.nlloc_obs, f'GLOBAL_{key}', '*.nlloc_obs'),
+        stationsFile = os.path.join(paths.stations, f'GTSRCE_SSST_{key}.txt'),
+        initTimeRoot = os.path.join(paths.ssst_time, f'Pyrenees_{key}', f'Pyrenees_{key}'),
+        outRoot      = paths.ssst_loc,
+        tmpDir       = os.path.join(paths.run_ssst, f'tmp_{key}'),
+        logFile      = os.path.join(paths.run_ssst, 'log', f'run_ssst_{key}.log'),
+        ssstListFile = os.path.join(paths.run_ssst, 'ssst.list'),
         charDists    = CHAR_DISTS,
         vpvs         = VPVS,
         vpvsIter     = VPVS,
@@ -234,7 +287,7 @@ def _process_zone(key, item, iteration_start, iteration_stop, rebuild_grids,
                       iteration_stop=iteration_stop)
 
     # free the zone's travel-time grids before the next zone starts
-    _cleanup_zone_grids(key, iteration_start,
+    _cleanup_zone_grids(paths, key, iteration_start,
                         finished=result['next_iteration'] is None,
                         keep_grid=keep_grid)
 
@@ -246,35 +299,49 @@ def _process_zone(key, item, iteration_start, iteration_stop, rebuild_grids,
 # ---------------------------------------------------------------------------
 
 def run_pipeline(zones=None, iteration_start=0, iteration_stop=None,
-                 rebuild_grids=False, keep_grid=False):
-    """Run the SSST stage for the given zones (default: all, sequentially)."""
-    bulletin = os.path.join(_OBS, 'NLL_result_augmented.obs')
+                 rebuild_grids=False, keep_grid=False, test_dir=None, bulletin=None):
+    """
+    Run the SSST stage for the given zones (default: all, sequentially).
+
+    test_dir : str, optional — write every output under this folder (outside the
+               repository) and merge only the zones of this call; see the module docstring
+    bulletin : str, optional — input bulletin (default obs/NLL_result_augmented.obs)
+    """
+    paths    = _test_paths(test_dir) if test_dir else _Paths.at(_PROJECT_ROOT)
+    bulletin = os.path.abspath(os.path.expanduser(bulletin)) if bulletin else _BULLETIN
     if not os.path.isfile(bulletin):
         raise FileNotFoundError(
             f'{bulletin} not found — run run_NLL.py then add_temp_picks.py first')
+    if test_dir:
+        print(f'TEST MODE: all outputs under {paths.root}; the repository is only read')
 
     zone_keys = zones or list(_ZONES)
     for key in zone_keys:
-        _process_zone(key, _ZONES[key], iteration_start, iteration_stop,
+        _process_zone(paths, bulletin, key, _ZONES[key], iteration_start, iteration_stop,
                       rebuild_grids, keep_grid)
 
     # --- finalize only once every zone's final relocation exists (partial
-    # campaigns / per-zone runs skip this until the last piece is done)
-    csv_files = [_final_csv(key) for key in _ZONES]
+    # campaigns / per-zone runs skip this until the last piece is done).
+    # A test run finalizes the zones of this call only.
+    final_zones = zone_keys if test_dir else list(_ZONES)
+    csv_files = [_final_csv(paths, key) for key in final_zones]
     missing = [path for path in csv_files if not os.path.isfile(path)]
     if missing:
         print('Final CSVs still missing for some zones - skipping the merge:')
         for path in missing:
-            print(f'  {os.path.relpath(path, _PROJECT_ROOT)}')
+            print(f'  {os.path.relpath(path, paths.root)}')
         return
 
-    merge_bulletins(csv_files, os.path.join(_RESULT, 'SSST_result.csv'))
+    result_csv = os.path.join(paths.result, 'SSST_result.csv')
+    os.makedirs(paths.result, exist_ok=True)
+    os.makedirs(paths.obs, exist_ok=True)
+    merge_bulletins(csv_files, result_csv, log_dir=paths.log_dir)
 
     save_bulletin(MatchCatalogsParams(
         file_obs   = bulletin,
-        file_final = os.path.join(_RESULT, 'SSST_result.csv'),
-        save_file  = os.path.join(_OBS, 'SSST_result.obs'),
-    ))
+        file_final = result_csv,
+        save_file  = os.path.join(paths.obs, 'SSST_result.obs'),
+    ), log_dir=paths.log_dir)
 
     # --- location-PDF quality metrics, appended in place to the merged CSV.
     # Kept non-fatal: the campaign's results are already written at this
@@ -282,16 +349,19 @@ def run_pipeline(zones=None, iteration_start=0, iteration_stop=None,
     # it failed. The step is idempotent, so it can simply be rerun.
     try:
         compute_metrics(PdfMetricsParams(
-            result_csv = os.path.join(_RESULT, 'SSST_result.csv'),
-            ssst_root  = _SSST_LOC,
+            result_csv = result_csv,
+            ssst_root  = paths.ssst_loc,
             run_name   = RUN_NAME,
-            zones      = list(_ZONES),
+            zones      = final_zones,
+            figure_dir = paths.fig_dir,
+            log_dir    = paths.log_dir,
         ))
     except Exception as exc:
         print(f'PDF metrics failed ({exc.__class__.__name__}: {exc})\n'
-              f'  RESULT/SSST_result.csv and obs/SSST_result.obs are complete, '
+              f'  {result_csv} and the matched bulletin are complete, '
               f'only the quality columns are missing. Rerun with:\n'
-              f'    python NLL_run/pdf_metrics.py --run-name {RUN_NAME}')
+              f'    python NLL_run/pdf_metrics.py --run-name {RUN_NAME} '
+              f'--result-csv {result_csv} --ssst-root {paths.ssst_loc}')
 
 
 # ---------------------------------------------------------------------------
@@ -316,6 +386,12 @@ def main():
                              '(deleted by default once the zone is done)')
     parser.add_argument('--decaff', action='store_true',
                         help='Do not keep the machine awake with caffeinate')
+    parser.add_argument('--test-dir', default=None,
+                        help='Test mode: write every output under this folder (outside the '
+                             'repository) and merge only the zones of this call; RESULT/, '
+                             'obs/, stations/ and run/ are only read')
+    parser.add_argument('--bulletin', default=None,
+                        help='Input bulletin (default: obs/NLL_result_augmented.obs)')
     args = parser.parse_args()
 
     zones = args.zones.split(',') if args.zones else None
@@ -331,7 +407,9 @@ def main():
                  iteration_start=args.iteration_start,
                  iteration_stop=args.iteration_stop,
                  rebuild_grids=args.rebuild_grids,
-                 keep_grid=args.keep_grid)
+                 keep_grid=args.keep_grid,
+                 test_dir=args.test_dir,
+                 bulletin=args.bulletin)
 
 
 if __name__ == '__main__':
