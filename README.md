@@ -317,7 +317,7 @@ The run keeps the Mac awake (`caffeinate -i`, released automatically when the pr
 | `TRANS` | `LAMBERT WGS-84 <lat_sw> <lon_sw> 42 44 0.0` | Lambert conformal conic, standard parallels bracketing the range; origin per zone |
 | `VGGRID` / `LOCGRID` | **0.05 km spacing**, top at **−3 km**, `nz = 761` → bottom at **35 km** | −3 km encloses the summit stations; 35 km sits just below the Moho of the model |
 | `LAYER` ×5 | 0.0 → 5.50/3.20 · 1 → 5.60/3.26 · 4 → 6.10/3.55 · 11 → 6.40/3.72 · 34 → 8.00/4.50 km/s, Vp/Vs ≈ 1.72, no gradients | **`Pyrenees_1D`, from Souriau & Pauchet (1998).** 1-D and identical in all six zones. The same model is duplicated as Pyrocko `.nd` files under `temp_picks/models/` for the pick-association bands, and nothing checks that the two copies stay in sync |
-| `LOCSEARCH` | `OCT 50 50 5 0.001 50000 500 1 0` | oct-tree; the 50 000 samples populate the `.scat` clouds the PDF metrics are computed from |
+| `LOCSEARCH` | `OCT 50 50 5 0.001 50000 5000 1 0` | oct-tree; 50 000 cells evaluated; the 5 000 points drawn from them populate the `.scat` clouds the PDF metrics are computed from |
 | `LOCMETH` | `EDT_OT_WT 9999 4 -1 -1 1.72 145 -1.0 0` | Equal Differential Time — robust to outlier picks, which suits a five-agency merge. **Minimum 4 phases**, i.e. a formally determined solution with no redundancy; such events are located and judged later by the PDF metrics rather than rejected here |
 | `LOCGAU` / `LOCGAU2` | `0.05 0.0` / `0.01 0.01 2.0` | model error comparable in size to the pick error |
 | `LOCQUAL2ERR` | `0.05 0.15 0.05 0.15 99999.9` | the same 0.05/0.15 s written at fetch time; the alternation is the P/S distinction re-expressed, not a quality ladder |

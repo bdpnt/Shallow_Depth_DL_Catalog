@@ -44,6 +44,7 @@ import argparse
 import glob
 import os
 import re
+import resource
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -57,6 +58,12 @@ _PROJECT_ROOT = os.path.dirname(_MODULE_DIR)
 _NLL_BIN = "/Users/bdupont/Desktop/Codes/NonLinLoc_fixed/src/bin"
 
 _MIN_FREE_GB = 50.0
+
+# Open files per process. NLLoc keeps the 3-D grids of an event open beyond the
+# 145 it holds in memory (up to 1130 files on zone 2) and, when the limit is
+# reached, skips the event with exit status 0. macOS shells can start at 256.
+_OPEN_FILES_WANTED = 20480
+_OPEN_FILES_MIN    = 2048
 
 _FATAL_PATTERNS = (
     "no space left on device",
@@ -169,6 +176,30 @@ def _check_disk(out_dir):
             print(f'WARNING: low disk space: {free_gb:.1f} GB free at {out_dir}')
     except OSError:
         pass
+
+
+def _raise_open_file_limit(params):
+    """Raise this process's open-file limit; NLLoc and Loc2ssst inherit it.
+
+    Never lowers it. Stops the run below _OPEN_FILES_MIN, where NLLoc would
+    silently skip the events with the most picks.
+    """
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    limit = soft
+    if soft != resource.RLIM_INFINITY and soft < _OPEN_FILES_WANTED:
+        wanted = (_OPEN_FILES_WANTED if hard == resource.RLIM_INFINITY
+                  else min(_OPEN_FILES_WANTED, hard))
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+        except (ValueError, OSError) as exc:
+            _print(params, f'WARNING: open-file limit not raised to {wanted}: {exc}')
+        limit = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+        if limit != resource.RLIM_INFINITY and limit < _OPEN_FILES_MIN:
+            raise RuntimeError(
+                f'open-file limit is {limit}, at least {_OPEN_FILES_MIN} needed: '
+                f'NLLoc would skip large events. Run "ulimit -n {_OPEN_FILES_WANTED}" '
+                f'in this terminal, then start again.')
+    _print(params, f'Open-file limit: {soft} -> {limit}')
 
 
 def _scan_log_for_fatal(log_path):
@@ -534,6 +565,8 @@ def run_ssst(params, iteration_start=0, iteration_stop=None):
     if not iteration_start <= iteration_stop <= iteration_final:
         raise ValueError(
             f'iteration_stop must be in {iteration_start}..{iteration_final}.')
+
+    _raise_open_file_limit(params)
 
     # --- single source of truth for the min-phases threshold: the LSPHSTAT
     # NRdgsMin value of the Loc2ssst control file

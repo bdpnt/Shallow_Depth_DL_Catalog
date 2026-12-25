@@ -23,7 +23,7 @@ The study area is too large for a single NLL run, so it is split into **6 geogra
 | `TRANS` | `LAMBERT WGS-84 <lat_sw> <lon_sw> 42 44 0.0` | standard parallels bracket the range; origin is per-zone |
 | `VGGRID` / `LOCGRID` | **0.05 km spacing**, top at **−3 km**, `nz = 761` → **35 km** | −3 km encloses the summit stations; 35 km sits just below the Moho |
 | `LAYER` (×5) | 0.0 → 5.50/3.20 · 1 → 5.60/3.26 · 4 → 6.10/3.55 · 11 → 6.40/3.72 · 34 → 8.00/4.50 (Vp/Vs ≈ 1.72, no gradients) | **`Pyrenees_1D`, from Souriau & Pauchet (1998).** 1-D and identical in all 6 zones. The same model is duplicated as Pyrocko `.nd` files in `temp_picks/models/` for the pick-association bands, with nothing checking the two copies stay in sync |
-| `LOCSEARCH` | `OCT 50 50 5 0.001 50000 500 1 0` | oct-tree; the 50 000 samples are what populate the `.scat` clouds `pdf_metrics.py` reads |
+| `LOCSEARCH` | `OCT 50 50 5 0.001 50000 5000 1 0` | oct-tree; 50 000 cells evaluated; the 5 000 points drawn from them populate the `.scat` clouds `pdf_metrics.py` reads |
 | `LOCMETH` | `EDT_OT_WT 9999 4 -1 -1 1.72 145 -1.0 0` | Equal Differential Time (robust to outlier picks — right for a 5-agency merge); **minimum 4 phases**, i.e. zero redundancy; Vp/Vs 1.72 because `GTMODE GRID2D` builds P grids only |
 | `LOCGAU` / `LOCGAU2` | `0.05 0.0` / `0.01 0.01 2.0` | model error comparable to the pick error |
 | `LOCQUAL2ERR` | `0.05 0.15 0.05 0.15 99999.9` | the same 0.05/0.15 s written at fetch time (§2); the alternation is the P/S distinction, not a quality ladder |
