@@ -63,9 +63,12 @@ _STB_PYROPE_PQ  = os.path.join(_PICKS_MARC_DIR, 'pyrope-renass74-bp4_40.pq')
 # SANIMS experiment bulletin (ICTJA/SeisComP, 2019-09 → 2020-11), manual picks.
 _SANIMS_XML = os.path.join(_TEMP_PICKS, 'all_picks', 'SANIMS', 'Bulletin_Sanims.xml')
 
+# SISCAN/MISTERIOS bulletin (University of Oviedo/SEISAN, 2014-07 → 2020-12), manual picks.
+_SISCAN_XML = os.path.join(_TEMP_PICKS, 'all_picks', 'SISCAN', 'siscan_catalog.xml')
+
 # Ordered list of (input_file, format) for conversion, then matching.
-# SANIMS comes first so its manual analyst picks win any (station, phase)
-# slot over the machine-picked sources below.
+# SANIMS and SISCAN come first so their manual analyst picks win any
+# (station, phase) slot over the machine-picked sources below.
 # TEMP_STB entries are placed after TEMP_OMP so that, if OMP-picks.pq
 # duplicates picks already ingested via merge_omp_picks.py/TEMP_OMP,
 # match_picks.py's per-event (station_code, phase) dedup silently skips them.
@@ -73,6 +76,7 @@ _SANIMS_XML = os.path.join(_TEMP_PICKS, 'all_picks', 'SANIMS', 'Bulletin_Sanims.
 # no other source filled.
 _PICKS_TO_CONVERT = [
     (_SANIMS_XML,    'TEMP_QML'),
+    (_SISCAN_XML,    'TEMP_SIS'),
     (_VIEHLA_OBS,    'TEMP_OBS'),
     (_PYRENEES_TXT,  'TEMP_RSB'),
     (_PYRENEES2_TXT, 'TEMP_RSB'),

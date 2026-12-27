@@ -34,7 +34,7 @@ Grids are extended **100 km beyond the zone box** on each side, to cover station
 
 #### Data loss at this stage — not accounted for anywhere else
 
-- `filter_distant_picks` drops picks from stations more than **80 km** from the event: **512 361 of 1 285 838 picks, 39.8 %**. It rewrites `obs/GLOBAL.obs` in place, but is idempotent (a rerun removes 0).
+- `filter_distant_picks` drops picks from stations more than **80 km** from the event: **512 361 of 1 285 838 picks, 39.8 %**. It rewrites `obs/GLOBAL.obs` in place, but is idempotent (a rerun removes 0). The limit, `MAX_DISTANCE_KM`, is defined there once and also applied to the external picks (`temp_picks/match_picks.py`).
 - The 6 zone boxes are at `run_NLL.py:62-69`. Their union does **not** cover the catalog: **5 510 events (9.5 %) fall outside every zone and are silently never relocated** (nothing west of −2.00 or east of 3.50; in the west only lat 42.50–43.50 is covered). A further 8 508 fall in two zones and are relocated twice (dedup by lowest `pdfVolume`); 1 428 more produce no solution. **Total 6 938 events, 12.0 % of `GLOBAL.obs`, absent from `NLL_result.csv`.**
 - Second pass: a station delay is applied only with **≥ 100 phases** and `StdDev ≥ 0`.
 
