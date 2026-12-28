@@ -246,7 +246,11 @@ def write_catalog_to_obs(parameters, log_dir=None):
     """
     Convert the ICGC GSE2 catalog to the .obs bulletin format.
 
-    Only manual P/S picks are written.
+    Only manual P/S picks are written, and those ICGC did not use to locate the
+    event ('___' in the Def column) are dropped. Only that explicit value drops a
+    pick, and any value other than '___' and 'T__' is counted in the log: the rule
+    could only be checked on the 116 events of January-February 2020 at hand,
+    which hold no unused pick.
 
     Parameters
     ----------
@@ -270,6 +274,8 @@ def write_catalog_to_obs(parameters, log_dir=None):
     n_picks             = 0
     n_picks_skip_phase  = 0
     n_picks_skip_manual = 0
+    n_picks_skip_unused = 0
+    n_picks_def_unknown = 0
 
     with open(parameters.save_name, 'w') as f:
         f.write(f'### Catalog generated on the {UTCDateTime()}\n')
@@ -332,6 +338,13 @@ def write_catalog_to_obs(parameters, log_dir=None):
                     n_picks_skip_manual += 1
                     phase_ind += 1
                     continue
+                time_defining = phase_info[73:76]   # Def column: 'T__' = time used in the location
+                if time_defining == '___':
+                    n_picks_skip_unused += 1
+                    phase_ind += 1
+                    continue
+                if time_defining != 'T__':
+                    n_picks_def_unknown += 1
 
                 network   = phase_info[114:116].strip()
                 station   = phase_info[0:7].strip()
@@ -367,6 +380,9 @@ def write_catalog_to_obs(parameters, log_dir=None):
     logger.info(f"Picks written                    : {n_picks}")
     logger.info(f"Picks skipped (wrong phase)      : {n_picks_skip_phase}")
     logger.info(f"Picks skipped (non-manual)       : {n_picks_skip_manual}")
+    logger.info(f"Picks skipped (unused by ICGC)   : {n_picks_skip_unused}")
+    if n_picks_def_unknown:
+        logger.warning(f"Picks kept with an unexpected Def value: {n_picks_def_unknown}")
     logger.info(f"Output: {parameters.save_name}")
     return {'output': parameters.save_name}
 

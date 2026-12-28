@@ -238,7 +238,7 @@ Downloads or reads each catalog and converts it to the `.obs` format. RESIF and 
 
 Three selection decisions are made here and are not revisited later:
 
-- **Only manual P/S picks are kept** — by `evaluation_mode` for RESIF, by the GSE2 `m__` flag for IGN and ICGC. LDG and OMP are manual by construction.
+- **Only manual P/S picks are kept** — by `evaluation_mode` for RESIF, by the GSE2 `m__` flag for IGN and ICGC. LDG and OMP are manual by construction. RESIF picks with a time weight of 0 — attached to the event but not used by RESIF to locate it — are dropped (since 2026-12-28; 21 835 of 241 270, median residual 1.0 s within 80 km against 0.14 s for the others). In `ssst_run1` they were ordinary picks, 7 846 of them in the final catalog. IGN picks not used in IGN's location (no `T` in the `Def` column) are dropped too (2 448 of 180 230, 74 of them in the `ssst_run1` catalog); the same rule is in `ICGC.py`, checked only on 116 events that hold no such pick (look at `Picks skipped (unused by ICGC)` and the `unexpected Def value` warning in its log).
 - **An event with no magnitude of the expected type is dropped entirely**, picks included.
 - **RESIF, ICGC, IGN and LDG cover 2020–2025 only**; the entire 1978–2019 record comes from OMP. The catalog is therefore not homogeneous in source composition across time, which any completeness or rate analysis has to account for.
 

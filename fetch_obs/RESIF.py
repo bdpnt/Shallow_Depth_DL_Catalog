@@ -4,7 +4,9 @@ RESIF.py
 Fetch the RESIF FDSN earthquake catalog and convert it to the .obs bulletin format.
 
 Events are queried year by year from the FDSN client. Only manual P/S picks
-are written. The QuakeML file is also saved alongside the .obs output.
+are written, and those RESIF gave a time weight of 0 (attached to the event but
+not used to locate it) are dropped. The QuakeML file is also saved alongside the
+.obs output.
 
 Usage
 -----
@@ -207,7 +209,13 @@ def write_catalog_to_obs(parameters, log_dir=None):
     """
     Convert a QuakeML catalog to the .obs bulletin format.
 
-    Only manual P/S picks are written. The QuakeML file is also re-saved.
+    Only manual P/S picks are written. A pick whose arrival has a time weight of 0
+    is dropped: RESIF did not use it to locate the event, and it may belong to
+    another one (the same pick can be attached to two events, with weight 1 in one
+    and 0 in the other). Any other weight is kept as is: RESIF weights are 0 or 1,
+    except in a few 2021-2022 events located with NonLinLoc, where they are the
+    location's own weights (0.02 to 1.69), not a pick quality.
+    The QuakeML file is also re-saved.
 
     Parameters
     ----------
@@ -230,6 +238,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
     n_picks             = 0
     n_picks_skip_phase  = 0
     n_picks_skip_manual = 0
+    n_picks_skip_weight = 0
 
     with open(parameters.save_name, 'w') as f:
         f.write(f'### Catalog generated on the {UTCDateTime()}\n')
@@ -278,6 +287,9 @@ def write_catalog_to_obs(parameters, log_dir=None):
             )
             n_events += 1
 
+            unused_picks = {arrival.pick_id.id for arrival in origin.arrivals
+                            if arrival.time_weight == 0}
+
             for pick in event.picks:
                 if (not pick.phase_hint.lower().startswith('p') and
                         not pick.phase_hint.lower().startswith('s')):
@@ -285,6 +297,9 @@ def write_catalog_to_obs(parameters, log_dir=None):
                     continue
                 if getattr(pick, 'evaluation_mode', None) != 'manual':
                     n_picks_skip_manual += 1
+                    continue
+                if pick.resource_id.id in unused_picks:
+                    n_picks_skip_weight += 1
                     continue
 
                 network   = str(pick.waveform_id.network_code)
@@ -322,6 +337,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
     logger.info(f"Picks written                         : {n_picks}")
     logger.info(f"Picks skipped (wrong phase)           : {n_picks_skip_phase}")
     logger.info(f"Picks skipped (non-manual)            : {n_picks_skip_manual}")
+    logger.info(f"Picks skipped (RESIF weight 0)        : {n_picks_skip_weight}")
     logger.info(f"Output: {parameters.save_name}")
     catalog.write(parameters.file_name, format='QUAKEML')
     logger.info(f"QuakeML re-saved: {parameters.file_name}")

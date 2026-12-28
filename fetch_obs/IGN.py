@@ -4,7 +4,8 @@ IGN.py
 Convert the IGN (Instituto Geográfico Nacional) GSE2 catalog to the
 .obs bulletin format.
 
-Only manual P/S picks are written.
+Only manual P/S picks are written, and those IGN did not use to locate the event
+(no 'T' in the Def column) are dropped.
 
 Usage
 -----
@@ -112,6 +113,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
     n_picks             = 0
     n_picks_skip_phase  = 0
     n_picks_skip_manual = 0
+    n_picks_skip_unused = 0
 
     with open(parameters.save_name, 'w') as f:
         f.write(f'### Catalog generated on the {UTCDateTime()}\n')
@@ -174,6 +176,10 @@ def write_catalog_to_obs(parameters, log_dir=None):
                     n_picks_skip_manual += 1
                     phase_ind += 1
                     continue
+                if phase_info[73:74] != 'T':   # Def column: 'T__' = time used in the location
+                    n_picks_skip_unused += 1
+                    phase_ind += 1
+                    continue
 
                 network   = phase_info[114:116].strip()
                 station   = phase_info[0:7].strip()
@@ -210,6 +216,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
     logger.info(f"Picks written                    : {n_picks}")
     logger.info(f"Picks skipped (wrong phase)      : {n_picks_skip_phase}")
     logger.info(f"Picks skipped (non-manual)       : {n_picks_skip_manual}")
+    logger.info(f"Picks skipped (unused by IGN)    : {n_picks_skip_unused}")
     logger.info(f"Output: {parameters.save_name}")
     return {'output': parameters.save_name}
 
