@@ -374,7 +374,11 @@ def _run_nlloc_parallel(params, control_file_tmp, out_root, loc_obs, time_root,
         #               SAVE_NLLOC_EXPECTATION on every iteration, so the reported
         #               hypocenter is the PDF expectation the confidence ellipsoid
         #               is actually built around, and the residuals Loc2ssst turns
-        #               into corrections are the ones evaluated there
+        #               into corrections are the ones evaluated there;
+        #               FILENAME_PUBLIC_ID adds the event id to the per-event
+        #               file names, which otherwise stop at the second of the
+        #               first pick: two events sharing it overwrote each other
+        #               at the merge below
         out_root_idx = f'{out_root}_{index}'
         with open(control_file_idx, 'a') as f:
             f.write(f'LOCCOM {params.runName} {params.ssstModelName} '
@@ -382,7 +386,7 @@ def _run_nlloc_parallel(params, control_file_tmp, out_root, loc_obs, time_root,
             f.write(f'LOCFILES {obsfiles_dir}/*.nlloc_obs NLLOC_OBS  {time_root}  '
                     f'{out_root_idx}/{params.projectName}  0\n')
             f.write(f'LOCMETH EDT_OT_WT 9999.0 {min_num_phases_loc} -1 -1 {vpvs} 145 -1 1\n')
-            f.write(f'LOCHYPOUT SAVE_NLLOC_ALL  NLL_FORMAT_VER_2  SAVE_NLLOC_EXPECTATION  '
+            f.write(f'LOCHYPOUT SAVE_NLLOC_ALL  NLL_FORMAT_VER_2  SAVE_NLLOC_EXPECTATION  FILENAME_PUBLIC_ID  '
                     f'{save_nlloc_octree} {save_fmamp}\n')
 
         # start NLLoc detached; its console output goes to a per-chunk log
