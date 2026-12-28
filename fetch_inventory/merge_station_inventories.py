@@ -210,6 +210,7 @@ def check_inventory(inventory):
         print("____________________")
 
         remove_nets = input('Network(s) to remove, if any, separated by commas (e.g. > FR,RD): ')
+        logger.info(f"Station {station} in networks {networks}: removed {remove_nets or 'none'}")
         remove_nets = remove_nets.split(',')
         for network in remove_nets:
             inventory = inventory.remove(network=network, station=station)

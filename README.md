@@ -207,7 +207,7 @@ Station elevations are checked against the EU-DEM 25 m model (OpenTopoData API):
 
 OMP CSV data is pre-processed with `_remove_fdsn_duplicates.py` and `_convert_csv_to_stationxml.py`. These two are **standalone tools run by hand** per deployment — `build_global_inventory.py` imports neither. They assign the placeholder network code `XX` to OMP stations, which is what the `XX`-last term of the ranking resolves. The third, `_fill_missing_elevations.py`, is also run by hand on the CSVs (through its `_get_elevation()`); `merge_station_inventories` imports only its `get_elevations()`, for the DEM check above.
 
-> ⚠️ **This stage is interactive and cannot run unattended.** `merge_inventory` calls `check_inventory()` unconditionally, which prompts at the terminal for every station code appearing in more than one network and asks which network(s) to remove. There is no flag and no non-interactive path. The operator's answers are **not logged, saved, or committed**, so `stations/GLOBAL_inventory.xml` is not reproducible from the code and the inputs alone — re-running the stage means re-making every one of those judgements. It is the only step of the pipeline that is not reproducible; the relocation itself is deterministic (fixed NonLinLoc seed).
+> ⚠️ **This stage is interactive and cannot run unattended.** `merge_inventory` calls `check_inventory()` unconditionally, which prompts at the terminal for every station code appearing in more than one network and asks which network(s) to remove. There is no flag and no non-interactive path. The operator's answers are written to the log in `fetch_inventory/console_output/` but never read back, so `stations/GLOBAL_inventory.xml` is not reproducible from the code and the inputs alone — re-running the stage means re-making every one of those judgements. It is the only step of the pipeline that is not reproducible; the relocation itself is deterministic (fixed NonLinLoc seed).
 
 **Outputs:**
 - `stations/GLOBAL_inventory.xml` — unified QuakeML inventory
@@ -285,7 +285,7 @@ Runs the following steps in sequence:
 
 > ⚠️ **`build_global_bulletin.py` must not be re-run on already-processed bulletins.** Step 1 rewrites `obs/*.obs` **in place** and is not idempotent: on a second run it parses the already-substituted code (`FR.0041` → station name `0041`), finds no inventory match, and **deletes the pick**. Remap and fusion take the six source bulletins as an explicit list (`_source_catalogs` in `build_global_bulletin.py`, whose order is also the fusion order), so the outputs of later stages left in `obs/` are never touched — but the six themselves must come fresh from stage 2.
 
-> ⚠️ **Step 5 is interactive.** `find_and_merge_doubles` presents every group of near-identical events for a decision, once per source catalog (six times). Only pairs within 0.15 s and 10 km are merged automatically. Unlike the inventory stage, these choices *are* logged with the kept and dropped bulletin IDs.
+> ⚠️ **Step 5 is interactive.** `find_and_merge_doubles` presents every group of near-identical events for a decision, once per source catalog (six times). Only pairs within 0.15 s and 10 km are merged automatically. These choices are logged with the kept and dropped bulletin IDs.
 
 Note also that `_remove_magnitudes_under_1` is **commented out** (`fuse_bulletins.py:979`) even though `fuse_bulletins`'s own docstring still advertises the ML 1.0 cut; 31.3 % of `GLOBAL.obs` lies below ML 1.0.
 
