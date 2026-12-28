@@ -1,7 +1,7 @@
 """
 keep_awake.py
 ============================
-Keep macOS from idle-sleeping while a long relocation run is in progress.
+Keep macOS from idle-sleeping while a long run is in progress.
 
 Starts `caffeinate -i -w <pid>` in the background: it holds an idle-sleep
 assertion and exits by itself as soon as the calling process ends, whether the
@@ -10,7 +10,8 @@ run finished, failed, or was killed — nothing has to release it.
 -i blocks idle sleep only. Closing the lid still sleeps a laptop; the run is
 then frozen, not lost, and resumes on wake.
 
-Used by run_NLL.py and run_SSST.py (disabled there with --decaff).
+Used by fetch_all_bulletins.py, run_NLL.py and run_SSST.py (disabled there with
+--decaff).
 """
 
 import os
