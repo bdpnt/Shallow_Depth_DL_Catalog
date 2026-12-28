@@ -18,6 +18,8 @@ Usage
         --format TEMP_STB --output temp_picks/pick_files/OMP-picks_converted.obs
     python temp_picks/convert_picks.py --input temp_picks/all_picks/SANIMS/Bulletin_Sanims.xml \
         --format TEMP_QML --output temp_picks/pick_files/Bulletin_Sanims_converted.obs
+    python temp_picks/convert_picks.py --input temp_picks/all_picks/SISCAN/siscan_catalog.xml \
+        --format TEMP_SIS --output temp_picks/pick_files/siscan_catalog_converted.obs
 
 Supported formats
 -----------------
@@ -43,6 +45,13 @@ Supported formats
                own time uncertainties are ignored in favour of the project's
                0.05 s P / 0.15 s S. --output should be given explicitly, as for
                TEMP_STB.
+    TEMP_SIS : QuakeML 1.2 export of the SEISAN bulletin of the SISCAN/MISTERIOS
+               experiment (University of Oviedo). Read as TEMP_QML, with three
+               differences: only P/Pg/Pn and S/Sg/Sn picks are kept (more than half
+               of the <pick> elements are amplitude times: IAML, APGA, I, E, AMP);
+               the SEISAN weight sets the uncertainty (0-1: 0.05 s P / 0.15 s S,
+               2-3: 0.10 s P / 0.30 s S, above 3: dropped); and the network, empty
+               in the file, is supplied from the station name.
 
 Adding a new format
 -------------------
@@ -79,8 +88,22 @@ logger = logging.getLogger('convert_picks')
 DEFAULT_MIN_PHASE_SCORE = 0.5     # mirrors merge_omp_picks.py / merge_pyrenees_picks.py
 ROW_BASED_FORMATS = {'TEMP_STB'}  # formats read from a directory of row-oriented files
                                   # (parquet) instead of opened as a text file line-by-line
-QUAKEML_FORMATS   = {'TEMP_QML'}  # formats read as a QuakeML 1.2 file, pick by pick
+QUAKEML_FORMATS   = {'TEMP_QML', 'TEMP_SIS'}  # formats read as a QuakeML 1.2 file, pick by pick
 _QML_NS           = '{http://quakeml.org/xmlns/bed/1.2}'
+_NORDIC_NS        = '{https://seis.geus.net/software/seisan/node239.html}'  # SEISAN extension (pick weights)
+
+# TEMP_SIS: phase labels kept, and what they become.
+_SIS_PHASES = {'P': 'P', 'Pg': 'P', 'Pn': 'P', 'S': 'S', 'Sg': 'S', 'Sn': 'S'}
+# TEMP_SIS: uncertainty (s) for SEISAN weights 0-1 (blank = 0) and 2-3.
+_SIS_ERRORS = {'P': ('0.05', '0.10'), 'S': ('0.15', '0.30')}
+# TEMP_SIS: network of each station, by full name, else by its first two letters.
+# SC and SV are the codes the inventory already uses for these stations (SC.SC27,
+# XV.SV02); 2M is the FDSN code of the NA and MS stations.
+_SIS_NETWORKS = {
+    **dict.fromkeys(('EALK', 'EARA', 'EARI', 'ELAN', 'EORO', 'ESAC', 'GUD', 'RETOR'), 'ES'),
+    **dict.fromkeys(('ATE', 'FILF', 'MLS', 'PYLO', 'SJAF', 'TERF', 'URDF', 'VIEF'), 'FR'),
+    'CANF': 'LC', 'E153': 'IB', 'SC': 'SC', 'SV': 'XV', 'NA': '2M', 'MS': '2M',
+}
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +191,8 @@ def _parse_map_date(date_str):
         return None
 
 
-def resolve_station(short_name, pick_date_str, code_map, fallback_counter=None, network=None):
+def resolve_station(short_name, pick_date_str, code_map, fallback_counter=None, network=None,
+                    strict_network=False):
     """
     Return the project internal station code for a short station name.
 
@@ -192,6 +216,9 @@ def resolve_station(short_name, pick_date_str, code_map, fallback_counter=None, 
         most-recent-entry fallback is used. Caller logs the summary.
     network : str, optional
         Network code of the pick (e.g. 'YK'), for formats that carry one.
+    strict_network : bool, optional
+        Return None when no entry belongs to `network`, instead of considering
+        all of them. Default False.
 
     Returns
     -------
@@ -208,6 +235,8 @@ def resolve_station(short_name, pick_date_str, code_map, fallback_counter=None, 
         same_network = [e for e in entries if e['network'] == network]
         if same_network:
             entries = same_network
+        elif strict_network:
+            return None
 
     try:
         pick_dt = datetime.strptime(pick_date_str, '%Y%m%d').date()
@@ -581,6 +610,43 @@ def convert_temp_qml(row, code_map, skipped_stations=None, fallback_counter=None
     return _format_pick_line(internal_code, phase, date, hhmm, seconds_str, error_str, 'TEMP_QML')
 
 
+def convert_temp_sis(row, code_map, skipped_stations=None, fallback_counter=None):
+    """
+    Convert a single pick of the SISCAN/MISTERIOS QuakeML to GLOBAL.obs format.
+
+    row is a QmlPick whose station_id has an empty network (".SC27") and whose
+    weight is the SEISAN one (0 = full weight, also written as a blank; 4 =
+    rejected). Returns None for anything that is not a P or S reading, for a
+    weight above 3, and for a station absent from the inventory under its own
+    network: SC01-SC15 are also the names of PISCO nodes (network 24), 200-400 km
+    away, so the network must match.
+    """
+    phase  = _SIS_PHASES.get(row.phase_type)
+    weight = int(row.weight or 0)
+    if phase is None or weight > 3:
+        return None
+
+    short_name = row.station_id.split('.', 1)[1]
+    network    = _SIS_NETWORKS.get(short_name) or _SIS_NETWORKS.get(short_name[:2])
+
+    dt          = row.phase_time
+    date        = dt.strftime('%Y%m%d')
+    hhmm        = dt.strftime('%H%M')
+    seconds_str = f"{dt.second + dt.microsecond / 1e6:.3f}"
+    error_str   = _SIS_ERRORS[phase][weight > 1]
+
+    internal_code = None
+    if network is not None:
+        internal_code = resolve_station(short_name, date, code_map, fallback_counter,
+                                        network=network, strict_network=True)
+    if internal_code is None:
+        if skipped_stations is not None:
+            skipped_stations[short_name] += 1
+        return None
+
+    return _format_pick_line(internal_code, phase, date, hhmm, seconds_str, error_str, 'TEMP_SIS')
+
+
 # ---------------------------------------------------------------------------
 # Format dispatch table — register new format handlers here
 # ---------------------------------------------------------------------------
@@ -592,6 +658,7 @@ FORMAT_HANDLERS = {
     'TEMP_OTH': convert_temp_oth,
     'TEMP_STB': convert_temp_stb,
     'TEMP_QML': convert_temp_qml,
+    'TEMP_SIS': convert_temp_sis,
 }
 
 
@@ -639,7 +706,8 @@ def _convert_parquet_dir(input_dir, output_path, fmt_handler, code_map,
 # QuakeML reader — used for formats in QUAKEML_FORMATS
 # ---------------------------------------------------------------------------
 
-QmlPick = namedtuple('QmlPick', 'station_id phase_type phase_time')
+# weight: SEISAN pick weight as text, None when the file carries none.
+QmlPick = namedtuple('QmlPick', 'station_id phase_type phase_time weight')
 
 
 def _convert_quakeml(input_path, output_path, fmt_handler, code_map,
@@ -674,6 +742,7 @@ def _convert_quakeml(input_path, output_path, fmt_handler, code_map,
                     station_id = f"{wid.get('networkCode')}.{wid.get('stationCode')}",
                     phase_type = pick.findtext(_QML_NS + 'phaseHint'),
                     phase_time = UTCDateTime(pick.findtext(f'{_QML_NS}time/{_QML_NS}value')).datetime,
+                    weight     = pick.findtext(_NORDIC_NS + 'nordic_pick_weight'),
                 )
                 result = fmt_handler(row, code_map, skipped_stations, fallback_counter)
                 if result is None:

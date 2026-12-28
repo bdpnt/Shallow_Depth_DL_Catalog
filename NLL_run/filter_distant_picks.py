@@ -35,6 +35,11 @@ _DEFAULT_LOG_DIR = os.path.join(_MODULE_DIR, 'console_output')
 
 logger = logging.getLogger('filter_distant_picks')
 
+# Maximum event-station distance (km) of a pick used in any relocation. Single
+# definition: run_NLL.py applies it to GLOBAL.obs before the first relocation,
+# temp_picks/match_picks.py to the external picks added before the SSST one.
+MAX_DISTANCE_KM = 80.0
+
 
 # ---------------------------------------------------------------------------
 # Data structures
@@ -183,8 +188,8 @@ def main():
     )
     parser.add_argument('--bulletin',  required=True, help='GLOBAL.obs bulletin file (modified in place)')
     parser.add_argument('--inventory', required=True, help='StationXML inventory file')
-    parser.add_argument('--max-dist',  type=float, default=80.0,
-                        help='Maximum station-event distance in km (default: 80)')
+    parser.add_argument('--max-dist',  type=float, default=MAX_DISTANCE_KM,
+                        help=f'Maximum station-event distance in km (default: {MAX_DISTANCE_KM:g})')
     parser.add_argument('--log-dir',   default=None,
                         help='Log directory (default: NLL_run/console_output/)')
     args = parser.parse_args()

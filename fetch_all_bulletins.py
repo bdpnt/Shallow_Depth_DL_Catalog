@@ -6,11 +6,16 @@ Fetch and convert all source seismic bulletins to .obs format.
 Downloads or reads catalogs from RESIF, ICGC, IGN, LDG, and OMP, then
 writes each to an individual .obs file in obs/.
 
+Unless --decaff is given, the machine is kept awake (caffeinate) for the run:
+the ICGC download alone takes 3 to 4 hours.
+
 Usage
 -----
     python fetch_all_bulletins.py
+    python fetch_all_bulletins.py --decaff   # let the machine idle-sleep
 """
 
+import argparse
 import os
 
 from fetch_obs.ICGC  import ICGCParams
@@ -18,6 +23,7 @@ from fetch_obs.IGN   import IGNParams
 from fetch_obs.LDG   import LDGParams
 from fetch_obs.OMP   import OMPParams
 from fetch_obs.RESIF import RESIFParams
+from NLL_run.keep_awake import keep_awake
 import fetch_obs
 from obspy import UTCDateTime
 
@@ -65,7 +71,7 @@ def run_pipeline():
         start_month = 1,
         end_year    = 2025,
         end_month   = 12,
-        mag_min     = 0,
+        mag_min     = -5,
     )
 
     fetch_obs.ICGC.get_all_codes(params_icgc)
@@ -110,6 +116,15 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    parser = argparse.ArgumentParser(
+        description='Fetch all source bulletins and convert them to .obs format.')
+    parser.add_argument('--decaff', action='store_true',
+                        help='Do not keep the machine awake with caffeinate')
+    args = parser.parse_args()
+
+    if not args.decaff:
+        keep_awake()
+
     run_pipeline()
 
 

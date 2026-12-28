@@ -11,8 +11,8 @@ Five panels drawn in one PyGMT run, at their printed width (16 cm = `\\linewidth
 * (c) — depth distribution of both bulletins, same 0.5 km bins, as step outlines;
 * (d) — depth difference (left - right) and (e) epicentral distance between the
   two solutions of the earthquakes reported by both agencies. Events are paired
-  with the strict test of the fusion stage: origin times within 2 s and
-  epicentres within 15 km, one-to-one, closest in time first.
+  with the time and distance limits of the fusion's strict test (2 s, 15 km),
+  one-to-one, closest in time first. The fusion's magnitude limit is not applied.
 
 Only events inside the map region enter panels (c)-(e). Values outside the
 histogram ranges are left out (not piled into the last bin) and counted in the
@@ -65,7 +65,8 @@ _DEFAULT_OUTPUT = os.path.join(_MODULE_DIR, 'ign_ldg_full_comparison', 'IGN_LDG_
 # Constants
 # ---------------------------------------------------------------------------
 
-# Pairing: strict test of the fusion stage (global_obs/fuse_bulletins.py)
+# Pairing: time and distance limits of the fusion's strict test, without its
+# magnitude limit (global_obs/fuse_bulletins.py)
 PAIR_DT_MAX = 2.0           # s
 PAIR_DX_MAX = 15.0          # km
 

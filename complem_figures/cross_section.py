@@ -328,7 +328,7 @@ def generate_figure(parameters):
             quality['eta'] = df['eta'].to_numpy()
 
             if parameters.usable_only:
-                usable_mask = (df['n_scat'].notna().to_numpy()
+                usable_mask = (df[['n_scat', 'Psi', 'eta']].notna().all(axis=1).to_numpy()
                                & ~is_flagged(df['Psi'], df['eta']).to_numpy())
 
         elif parameters.usable_only:

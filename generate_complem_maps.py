@@ -1,13 +1,13 @@
 """
 generate_complem_maps.py
 ============================
-Produce PyGMT event maps for all NLL zones and the final catalog.
+Produce PyGMT event maps for all NLL zones and the merged NLL catalog.
 
 Requires: pygmt_env
 
 Runs in order:
   1. Event map for each of the 6 NLL zones
-  2. Event map for the final merged catalog
+  2. Event map for the merged NLL catalog (obs/NLL_result.obs)
 
 For matplotlib-based figures (Gutenberg-Richter, depth, error maps),
 run generate_complem_figures.py with seisbench_env.
@@ -17,6 +17,7 @@ Usage
     python generate_complem_maps.py
 """
 
+import argparse
 import glob
 import math
 import os
@@ -115,6 +116,9 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     run_pipeline()
 
 

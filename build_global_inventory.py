@@ -12,6 +12,7 @@ Usage
     python build_global_inventory.py
 """
 
+import argparse
 import os
 
 from fetch_inventory.merge_station_inventories import MergeInventoryParams
@@ -46,6 +47,9 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     run_pipeline()
 
 

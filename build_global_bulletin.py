@@ -10,12 +10,14 @@ Steps:
   4. Filter each bulletin to the area of interest.
   5. Dedup each source catalog individually (find_and_merge_doubles).
   6. Fuse all bulletins into obs/GLOBAL.obs.
+  7. Map the merged catalog.
 
 Usage
 -----
     python build_global_bulletin.py
 """
 
+import argparse
 import os
 import subprocess
 
@@ -179,6 +181,9 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     run_pipeline()
 
 

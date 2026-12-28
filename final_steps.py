@@ -23,6 +23,7 @@ Usage
     python final_steps.py
 """
 
+import argparse
 import os
 import sys
 
@@ -94,6 +95,9 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     run_pipeline()
 
 

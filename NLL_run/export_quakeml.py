@@ -48,7 +48,7 @@ with pdf_metrics and the figures so they can never disagree:
                       outside [z - ERZ, z + ERZ] reaches at least 10 % of the
                       highest peak -> the reported depth uncertainty does not
                       cover all the main maxima
-  no_pdf_metrics      the event has no .scat cloud, so nothing can be said
+  no_pdf_metrics      no .scat cloud, or Psi / eta not computable from it
 
 Why Psi and not C68 against 0.6827 directly: the one-sigma ellipsoid is fitted to
 the very samples whose coverage is measured, so even a perfectly Gaussian cloud
@@ -413,7 +413,7 @@ def classify(row):
     """
     reasons = []
 
-    if pd.isna(row['n_scat']):
+    if pd.isna(row['n_scat']) or pd.isna(row['Psi']) or pd.isna(row['eta']):
         reasons.append('no_pdf_metrics')
     else:
         if row['Psi'] < PSI_FLAG:

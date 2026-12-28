@@ -301,6 +301,8 @@ class ProfilePicker:
                f'    --lon0 {lon0:.4f} --lat0 {lat0:.4f} --azimut {azimut:.1f} '
                f'--length {length:.1f} --width {self.s_width.val:g} '
                f'--depth-max {self.s_depth.val:g} \\\n'
+               f'    --uncert-h {self.parameters.uncert_h:g} --uncert-v {self.parameters.uncert_v:g} '
+               f'--solution {self.parameters.solution} \\\n'
                f'    --output complem_figures/cross_section/NEW_PROFILE.png')
         print(cmd)
         return cmd

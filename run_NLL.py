@@ -38,7 +38,7 @@ import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from NLL_run.filter_distant_picks       import RemoveFarPicksParams
+from NLL_run.filter_distant_picks       import MAX_DISTANCE_KM, RemoveFarPicksParams
 from NLL_run.generate_regional_runfiles import GenRunParams
 from NLL_run.append_station_delays      import SecondRunParams, append_station_delays
 from NLL_run.export_locdelay_info       import export_locdelay_info
@@ -151,7 +151,7 @@ def run_pipeline():
     params_farpicks = RemoveFarPicksParams(
         fileBulletin  = os.path.join(_OBS, 'GLOBAL.obs'),
         fileInventory = os.path.join(_STATIONS, 'GLOBAL_inventory.xml'),
-        maxDistance   = 80,  # max distance between event and station, in kilometers
+        maxDistance   = MAX_DISTANCE_KM,
     )
     NLL_run.filter_distant_picks.remove_far_picks(params_farpicks)
 

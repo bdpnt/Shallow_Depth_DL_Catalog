@@ -9,8 +9,13 @@ For each pick in the input file, this script:
      observed travel time is consistent with the theoretical bounds from the
      travel-time table (±0.1 s for P, ±0.3 s for S), plus ±2.5 s to absorb
      possible origin-time (t0) error.
-  3. If exactly one event passes, checks for duplicates and — if new — appends
-     the pick line to that event and updates its PhaseCount.
+  3. If exactly one event passes, drops the pick when its station is more than
+     MAX_DISTANCE_KM (80 km) from the event, the limit run_NLL.py applies to the
+     bulletin picks. The test comes after the association, over the full 100 km
+     of the table, so that a pick compatible with a near and a far event stays
+     ambiguous instead of going to the near one by default.
+  4. Checks for duplicates and — if new — appends the pick line to that event
+     and updates its PhaseCount.
 
 The result is written to a new file; the input bulletin is never modified.
 
@@ -46,6 +51,7 @@ from obspy import read_inventory
 # Ensure the project root is on sys.path so the import works both when the
 # script is run directly and when it is imported as part of the package.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from NLL_run.filter_distant_picks import MAX_DISTANCE_KM
 from temp_picks.sort_picks import sort_picks
 
 logger = logging.getLogger('match_picks')
@@ -288,7 +294,7 @@ def _setup_logger(log_dir):
 # ---------------------------------------------------------------------------
 
 def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
-                output_file=None, log_dir=None):
+                output_file=None, log_dir=None, max_dist_km=MAX_DISTANCE_KM):
     """
     Match converted picks to bulletin events and write an augmented bulletin.
 
@@ -300,12 +306,15 @@ def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
     tables_file    : str  — path to the theoretical travel-time CSV
     output_file    : str, optional — output path; default: bulletin stem + '_augmented.obs'
     log_dir        : str, optional — log directory; default: temp_picks/console_output/
+    max_dist_km    : float, optional — maximum event-station distance of an added pick;
+                     default: MAX_DISTANCE_KM (80 km)
 
     Returns
     -------
     dict with keys: output, log, n_picks, n_added, n_skipped_no_event,
                     n_skipped_no_station, n_skipped_no_residual,
-                    n_skipped_multi, n_skipped_duplicate, n_dropped_unpaired
+                    n_skipped_multi, n_skipped_far, n_skipped_duplicate,
+                    n_dropped_unpaired
     """
     if output_file is None:
         base, _ = os.path.splitext(bulletin_file)
@@ -324,6 +333,7 @@ def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
     logger.info(f"  {len(inventory)} stations loaded.")
 
     logger.info(f"Loading travel-time tables: {tables_file}")
+    logger.info(f"Max distance         : {max_dist_km:g} km")
     tables = load_tables(tables_file)
 
     # Sort events by time; build a parallel list of timestamps for bisect
@@ -338,6 +348,7 @@ def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
     n_skipped_no_sta    = 0
     n_skipped_no_res    = 0
     n_skipped_multi     = 0
+    n_skipped_far       = 0
     n_skipped_dup       = 0
     n_dropped_unpaired  = 0
     added_relative      = {}   # id(event) -> (event, [(line, station, phase, dist_km)]) for added '*' picks
@@ -400,8 +411,11 @@ def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
                 )
                 continue
 
-            # 4. Single match — check for duplicate
+            # 4. Single match — distance limit, then duplicate check
             matched, dist_km_matched = passing[0]
+            if dist_km_matched > max_dist_km:
+                n_skipped_far += 1
+                continue
             if (station_code, phase) in matched.pick_keys:
                 n_skipped_dup += 1
                 continue
@@ -456,6 +470,7 @@ def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
     logger.info(f"Skipped - station not in inventory             : {n_skipped_no_sta}")
     logger.info(f"Skipped - travel time outside theoretical band : {n_skipped_no_res}")
     logger.info(f"Skipped - ambiguous (multiple events matched)  : {n_skipped_multi}")
+    logger.info(f"Skipped - station beyond the distance limit    : {n_skipped_far}")
     logger.info(f"Skipped - duplicate station+phase in event     : {n_skipped_dup}")
     logger.info(f"Dropped - '*' pick without S-P partner         : {n_dropped_unpaired}")
     logger.info(f"Output               : {output_file}")
@@ -475,6 +490,7 @@ def match_picks(pick_file, bulletin_file, inventory_file, tables_file,
         'n_skipped_no_station':  n_skipped_no_sta,
         'n_skipped_no_residual': n_skipped_no_res,
         'n_skipped_multi':       n_skipped_multi,
+        'n_skipped_far':         n_skipped_far,
         'n_skipped_duplicate':   n_skipped_dup,
         'n_dropped_unpaired':    n_dropped_unpaired,
     }
@@ -494,6 +510,8 @@ def main():
     parser.add_argument('--tables',    required=True, help='Theoretical travel-time CSV')
     parser.add_argument('--output',    default=None,  help='Output bulletin path (default: bulletin stem + _augmented.obs)')
     parser.add_argument('--log-dir',   default=None,  help='Log directory (default: temp_picks/console_output/)')
+    parser.add_argument('--max-dist',  type=float, default=MAX_DISTANCE_KM,
+                        help=f'Maximum event-station distance in km (default: {MAX_DISTANCE_KM:g})')
     args = parser.parse_args()
 
     match_picks(
@@ -503,6 +521,7 @@ def main():
         tables_file    = args.tables,
         output_file    = args.output,
         log_dir        = args.log_dir,
+        max_dist_km    = args.max_dist,
     )
 
 

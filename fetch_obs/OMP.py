@@ -21,6 +21,10 @@ and station LARF, carry relative timing: both arrivals are written with
 instrument '*', so NLLoc uses them only through S-P, and the pair is written
 only when both phases are kept (half a pair is useless).
 
+On some lines just after the hour, nearly all without a P pick, HRMN keeps the
+hour of the event ("19 0" for 20:00). OMP's own travel time (TPOBS) is right
+there, so one hour is added to a line when TPOBS shows that exactly one is missing.
+
 Usage
 -----
     python fetch_obs/OMP.py \\
@@ -48,6 +52,8 @@ _S_ERR = {'0': 0.15, '1': 0.15, '2': 0.15, '3': 0.30}
 _DROP_DIGIT = '4'
 _RELATIVE_P_DIGIT = '9'
 _RELATIVE_STATIONS = {'LARF'}
+
+_HOUR_TOLERANCE = 0.5   # s, on the 3600 s between TPOBS and the printed time
 
 
 def _setup_logger(log_dir):
@@ -134,6 +140,19 @@ def _arrival(event_date, hour, minute, second_str):
     return arrival
 
 
+def _hour_is_late(phase_info, event_date, origin):
+    """True when TPOBS (P time minus origin, computed by OMP) shows that the HRMN of
+    the line is exactly one hour short. False when TPOBS or P-SEC is unreadable."""
+    try:
+        p_second = float(phase_info[30:35])
+        tpobs    = float(phase_info[35:41])
+    except ValueError:
+        return False
+    printed = event_date + datetime.timedelta(
+        hours=int(phase_info[25:27]), minutes=int(phase_info[27:29]), seconds=p_second)
+    return abs(tpobs - (printed - origin).total_seconds() - 3600) < _HOUR_TOLERANCE
+
+
 def write_catalog_to_obs(parameters, log_dir=None):
     """
     Convert the OMP .mag catalog to the .obs bulletin format.
@@ -166,6 +185,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
     n_drop_time_s     = 0
     n_drop_half_pair  = 0
     n_unknown_digit   = 0
+    n_hour_fixed      = 0
 
     with open(parameters.save_name, 'w') as f:
         f.write(f'### Catalog generated on the {UTCDateTime()}\n')
@@ -193,7 +213,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             lon_sec    = float(event_info[32:37])
             depth      = float(event_info[39:44])
             rms        = float(event_info[45:50])
-            magnitude  = float(event_info[51:54])
+            magnitude  = float(event_info[50:54])   # sign included
 
             if magnitude < -5:
                 n_skipped_neg += 1
@@ -223,6 +243,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
                 continue
 
             event_date = datetime.datetime(year, month, day, 0, 0, 0)
+            origin     = event_date + datetime.timedelta(hours=hour, minutes=minute, seconds=second)
 
             if magnitude == 9.9:
                 n_skipped_mag99 += 1
@@ -257,6 +278,9 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
                 hour  = 23 if weird_hour else int(phase_info[25:27])
                 minute = int(phase_info[27:29])
+                if _hour_is_late(phase_info, event_date, origin):
+                    hour += 1
+                    n_hour_fixed += 1
 
                 # each phase follows its own digit and its own time field
                 kept = []
@@ -300,7 +324,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             f.write('\n')
 
     logger.info(f"Events written                        : {n_events}")
-    logger.info(f"Events skipped (magnitude < -5)        : {n_skipped_neg}")
+    logger.info(f"Events skipped (magnitude < -5)       : {n_skipped_neg}")
     logger.info(f"Events skipped (magnitude == 9.9)     : {n_skipped_mag99}")
     logger.info(f"Events skipped (invalid datetime)     : {n_skipped_invalid}")
     logger.info(f"P picks written                       : {n_picks_p}")
@@ -311,6 +335,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
     logger.info(f"S dropped (unreadable time)           : {n_drop_time_s}")
     logger.info(f"Arrivals dropped (half S-P pair)      : {n_drop_half_pair}")
     logger.info(f"Arrivals with an off-scale digit      : {n_unknown_digit}")
+    logger.info(f"Lines with one hour added (TPOBS)     : {n_hour_fixed}")
     logger.info(f"Output: {parameters.save_name}")
     return {'output': parameters.save_name, 'n_events': n_events,
             'n_picks_p': n_picks_p, 'n_picks_s': n_picks_s}

@@ -118,7 +118,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             second = row.datetime[17:19]
 
             magnitude = row.ML if row.ML != -999 else (row.MD if row.MD != -999 else None)
-            if magnitude is None:
+            if magnitude is None or magnitude < -5:
                 n_skipped_mag += 1
                 continue
 
@@ -183,7 +183,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             f.write('\n')
 
     logger.info(f"Events written                        : {n_events}")
-    logger.info(f"Events skipped (no valid magnitude)   : {n_skipped_mag}")
+    logger.info(f"Events skipped (no magnitude or < -5) : {n_skipped_mag}")
     logger.info(f"Events written with no picks          : {n_events_no_picks}")
     logger.info(f"Picks written                         : {n_picks}")
     logger.info(f"Picks skipped (wrong phase)           : {n_picks_skip_phase}")

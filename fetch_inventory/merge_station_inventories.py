@@ -209,7 +209,8 @@ def check_inventory(inventory):
                     print(sta)
         print("____________________")
 
-        remove_nets = input('Network(s) to remove, if any, separated by commas (e.g. > FR,RD): ')
+        remove_nets = input('Network(s) to remove, if any, separated by commas (e.g. > FR,RD): ').replace(' ', '')
+        logger.info(f"Station {station} in networks {networks}: removed {remove_nets or 'none'}")
         remove_nets = remove_nets.split(',')
         for network in remove_nets:
             inventory = inventory.remove(network=network, station=station)
@@ -368,7 +369,7 @@ def merge_inventory(parameters, log_dir=None):
     apply EU-DEM to the elevations → write unified StationXML and mapping file.
 
     EU-DEM is queried before the prompts so that an API failure stops the run before
-    any (unlogged) answer is given.
+    any answer is given.
 
     Parameters
     ----------

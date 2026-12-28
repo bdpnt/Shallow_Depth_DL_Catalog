@@ -39,8 +39,8 @@ Three products, from one reconstruction:
           time and cannot move the hypocentre, so the across-station spread -
           not the mean - is the part of the field that CAN relocate. It is not
           a map of where SSST actually did relocate: measured against the true
-          displacement, rho = +0.10 (+0.20 given Nphs). See
-          event_correction_spread for why.
+          displacement it correlates only weakly (rho is printed on the map).
+          See event_correction_spread for why.
   displac Where SSST actually moved events, and which way: each event's
           iteration-0 hypocentre against its final one. Same picks, same
           parameters, only the corrected grids differ, so the difference is
@@ -109,6 +109,7 @@ smoother cells for the handful of pages that need it.
 
 import argparse
 import glob
+import importlib.util
 import logging
 import os
 import sys
@@ -117,6 +118,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.spatial import cKDTree
+from scipy.stats import spearmanr
 
 try:
     from complem_figures.basemap_lines import draw_relief
@@ -133,6 +135,14 @@ _DEFAULT_SSST    = os.path.join(_PROJECT_ROOT, 'run', 'ssst_loc')
 # under run/ because that path is already git-ignored, unlike *.npz
 _DEFAULT_CACHE   = os.path.join(_PROJECT_ROOT, 'run', 'ssst_corrections_cache')
 _DEFAULT_FIG_DIR = os.path.join(_MODULE_DIR, 'ssst_corrections')
+
+# Loaded by path: importing it through the NLL_run package would run
+# NLL_run/__init__.py and every relocation module with it
+_spec = importlib.util.spec_from_file_location(
+    'pdf_metrics', os.path.join(_PROJECT_ROOT, 'NLL_run', 'pdf_metrics.py'))
+_pm = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_pm)
+_partial_spearman = _pm._partial_spearman
 
 logger = logging.getLogger('ssst_corrections')
 
@@ -303,6 +313,10 @@ def extract(params, zone, iteration):
             # Loc2ssst skips ABORTED and, with use_rejected at its default 0,
             # REJECTED locations too
             if ev['status'] != 'LOCATED':
+                continue
+            # NLLoc can label an event LOCATED with NaN coordinates (one in the
+            # October 2026 run); a single one makes fit_projection fail
+            if not np.isfinite(ev['lat']):
                 continue
             idx = len(ex)
             ex.append(ev['x']); ey.append(ev['y']); ez.append(ev['z'])
@@ -906,7 +920,8 @@ def event_correction_spread(cache, zone, min_picks_per_event=5,
     NOT a map of where SSST had most impact, however tempting that reading is.
     Measured against the pure SSST displacement (iteration 0 location vs final
     location - same picks, only the grids differ) over 39 080 events of the
-    October 2026 run (five iterations, down to L = 1 km):
+    August 2026 campaign (five iterations, down to L = 1 km); make_spread_map
+    measures and prints the two rho of the run it draws:
 
         rho(spread, displacement)         = +0.10
         rho(spread, displacement | Nphs)  = +0.20
@@ -1009,6 +1024,7 @@ def event_displacement(cache, zone):
         'lat': final['ev_lat'][i5], 'lon': final['ev_lon'][i5], 'ids': ids,
         'dist3d': np.linalg.norm(delta, axis=1),
         'dx': delta[:, 0], 'dy': delta[:, 1], 'dz': delta[:, 2],
+        'nphs': final['ev_nphs'][i5],
     }
 
 
@@ -1098,12 +1114,19 @@ def make_spread_map(params, cache, path):
     import matplotlib.pyplot as plt
 
     lat, lon, spread = [], [], []
+    matched = []                    # spread, displacement, Nphs of the same events
     for zone in params.zones:
-        a, b, c = event_correction_spread(cache, zone)
+        a, b, c, ids = event_correction_spread(cache, zone, return_ids=True)
         lat.append(a); lon.append(b); spread.append(c)
+        moved = event_displacement(cache, zone)
+        _, i, j = np.intersect1d(ids, moved['ids'], return_indices=True)
+        matched.append(np.column_stack([c[i], moved['dist3d'][j], moved['nphs'][j]]))
         logger.info('  zone %d: %d events with a spread', zone, len(c))
     lat = np.concatenate(lat); lon = np.concatenate(lon)
     spread = np.concatenate(spread)
+    m_spread, m_dist, m_nphs = np.concatenate(matched).T
+    rho = spearmanr(m_spread, m_dist)[0]
+    rho_nphs = _partial_spearman(m_spread, m_dist, m_nphs)
 
     # same helper as the displacement map, so the two bin space identically
     lat_bins, lon_bins, mean = windowed_median_map(lat, lon, spread)
@@ -1135,7 +1158,7 @@ def make_spread_map(params, cache, path):
             f'{_SPREAD_MIN_N} events.  Colour clipped to the 2nd-98th percentile '
             f'({vmin * 1000:.0f}-{vmax * 1000:.0f} ms).\n'
             f'This is what the corrections CAN do, not what they did: against '
-            f'the real displacement, rho = +0.10 (+0.20 given Nphs). '
+            f'the real displacement, rho = {rho:+.2f} ({rho_nphs:+.2f} given Nphs). '
             f'See the displacement map.',
             transform=ax.transAxes, fontsize=8, color='0.30', linespacing=1.6)
     fig.tight_layout()
