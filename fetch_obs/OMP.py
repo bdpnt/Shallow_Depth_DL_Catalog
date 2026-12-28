@@ -193,7 +193,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             lon_sec    = float(event_info[32:37])
             depth      = float(event_info[39:44])
             rms        = float(event_info[45:50])
-            magnitude  = float(event_info[51:54])
+            magnitude  = float(event_info[50:54])   # sign included
 
             if magnitude < -5:
                 n_skipped_neg += 1
@@ -300,7 +300,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             f.write('\n')
 
     logger.info(f"Events written                        : {n_events}")
-    logger.info(f"Events skipped (magnitude < -5)        : {n_skipped_neg}")
+    logger.info(f"Events skipped (magnitude < -5)       : {n_skipped_neg}")
     logger.info(f"Events skipped (magnitude == 9.9)     : {n_skipped_mag99}")
     logger.info(f"Events skipped (invalid datetime)     : {n_skipped_invalid}")
     logger.info(f"P picks written                       : {n_picks_p}")

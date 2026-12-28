@@ -148,7 +148,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
             phases_count = _safe_float(event_info[89:93])
 
-            if magnitude is None:
+            if magnitude is None or magnitude < -5:
                 n_skipped_mag += 1
                 continue
 
@@ -213,7 +213,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
             f.write('\n')
 
     logger.info(f"Events written                   : {n_events}")
-    logger.info(f"Events skipped (no magnitude)    : {n_skipped_mag}")
+    logger.info(f"Events skipped (none or below -5): {n_skipped_mag}")
     logger.info(f"Picks written                    : {n_picks}")
     logger.info(f"Picks skipped (wrong phase)      : {n_picks_skip_phase}")
     logger.info(f"Picks skipped (non-manual)       : {n_picks_skip_manual}")

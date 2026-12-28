@@ -18,7 +18,7 @@ Usage
         --t2         2026-01-01T00:00:00 \\
         --lat-min    41 --lat-max 44 \\
         --lon-min    -3 --lon-max 4 \\
-        --mag-min    0  --event-type earthquake \\
+        --mag-min    -5 --event-type earthquake \\
         --mag-type   MLv
 """
 
@@ -362,7 +362,7 @@ def main():
     parser.add_argument('--lat-max',     type=float, required=True)
     parser.add_argument('--lon-min',     type=float, required=True)
     parser.add_argument('--lon-max',     type=float, required=True)
-    parser.add_argument('--mag-min',     type=float, default=0)
+    parser.add_argument('--mag-min',     type=float, default=-5)
     parser.add_argument('--event-type',  default='earthquake')
     parser.add_argument('--mag-type',    default='MLv')
     args = parser.parse_args()
