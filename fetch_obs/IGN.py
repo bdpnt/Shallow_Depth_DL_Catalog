@@ -4,8 +4,9 @@ IGN.py
 Convert the IGN (Instituto Geográfico Nacional) GSE2 catalog to the
 .obs bulletin format.
 
-Only manual P/S picks are written, and those IGN did not use to locate the event
-(no 'T' in the Def column) are dropped.
+Only manual P/S picks are written ('m' in the first Qual column; the next two hold
+the polarity and the onset), and those IGN did not use to locate the event (no 'T'
+in the Def column) are dropped.
 
 Usage
 -----
@@ -141,7 +142,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
             # Magnitude: 11th line after DATA_TYPE
             mag_info       = lines[ind + 11].rstrip('\n')
-            magnitude      = _safe_float(mag_info[7:10])
+            magnitude      = _safe_float(mag_info[6:10])   # sign included
             magnitude_type = mag_info[0:6].strip()
             mag_author     = mag_info[20:29].strip()
 
@@ -172,7 +173,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
                     n_picks_skip_phase += 1
                     phase_ind += 1
                     continue
-                if phase_info[99:102] != 'm__':
+                if phase_info[99:100] != 'm':
                     n_picks_skip_manual += 1
                     phase_ind += 1
                     continue

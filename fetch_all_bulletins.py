@@ -65,7 +65,7 @@ def run_pipeline():
         start_month = 1,
         end_year    = 2025,
         end_month   = 12,
-        mag_min     = 0,
+        mag_min     = -5,
     )
 
     fetch_obs.ICGC.get_all_codes(params_icgc)

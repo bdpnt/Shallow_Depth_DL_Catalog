@@ -222,6 +222,8 @@ OMP CSV data is pre-processed with `_remove_fdsn_duplicates.py` and `_convert_cs
 
 Downloads or reads each catalog and converts it to the `.obs` format. RESIF and ICGC are fetched dynamically; IGN, LDG, and OMP are read from local files in `org_catalogs/`.
 
+The ICGC download takes 3 to 4 hours: its server needs about 1.6 s per bulletin and serves about one per second in total, so `fetch_obs/ICGC.py` sends 3 requests at once and no more. It can be interrupted: each bulletin is saved in `org_catalogs/ICGC_20-25.txt.part` as it arrives, a new run requests only the missing ones, and `ICGC_20-25.txt` is written once complete. Bulletins already in `ICGC_20-25.txt` are **not** downloaded again; delete the file to refresh them. An incomplete download stops the pipeline instead of being converted. ICGC lists 16 events for which it only returns an error page; they are named in `ERR_ICGC_20-25.txt`.
+
 **Outputs:** **six** `.obs` files in `obs/` — five sources, but OMP contributes two:
 
 | Source | File | Events | Picks |
@@ -238,9 +240,11 @@ Downloads or reads each catalog and converts it to the `.obs` format. RESIF and 
 
 Three selection decisions are made here and are not revisited later:
 
-- **Only manual P/S picks are kept** — by `evaluation_mode` for RESIF, by the GSE2 `m__` flag for IGN and ICGC. LDG and OMP are manual by construction. RESIF picks with a time weight of 0 — attached to the event but not used by RESIF to locate it — are dropped (since 2026-12-28; 21 835 of 241 270, median residual 1.0 s within 80 km against 0.14 s for the others). In `ssst_run1` they were ordinary picks, 7 846 of them in the final catalog. IGN picks not used in IGN's location (no `T` in the `Def` column) are dropped too (2 448 of 180 230, 74 of them in the `ssst_run1` catalog); the same rule is in `ICGC.py`, checked only on 116 events that hold no such pick (look at `Picks skipped (unused by ICGC)` and the `unexpected Def value` warning in its log).
+- **Only manual P/S picks are kept** — by `evaluation_mode` for RESIF, by a GSE2 `Qual` flag starting with `m` for IGN and ICGC. LDG and OMP are manual by construction. RESIF picks with a time weight of 0 — attached to the event but not used by RESIF to locate it — are dropped (since 2026-12-28; 21 835 of 241 270, median residual 1.0 s within 80 km against 0.14 s for the others). In `ssst_run1` they were ordinary picks, 7 846 of them in the final catalog. IGN picks not used in IGN's location (no `T` in the `Def` column) are dropped too (2 449 of 181 431, 74 of them in the `ssst_run1` catalog); the same rule is in `ICGC.py`, but no unused manual pick was found in the 294 events checked. In IGN and ICGC bulletins a manual pick is any `Qual` starting with `m`: until 2026-12-28 only `m__` was kept, which lost the picks with a polarity (`mc_`, `md_`; 1 200 used IGN picks, about 1–2 % of ICGC's).
 - **An event with no magnitude of the expected type is dropped entirely**, picks included.
 - **RESIF, ICGC, IGN and LDG cover 2020–2025 only**; the entire 1978–2019 record comes from OMP. The catalog is therefore not homogeneous in source composition across time, which any completeness or rate analysis has to account for.
+
+**Negative ICGC magnitudes.** ICGC magnitudes can be negative (about 30 % of its events), so they are read with `mag_min = -5`. Until 2026-12-28 the minus sign was lost: an ML −1.0 event was read as 1.0 and entered `GLOBAL.obs` as ML LDG 1.91. **The `ssst_run1` catalog, and the ML ICGC → ML LDG model fitted for it, carry this error.**
 
 **LDG dates 93 picks one day late.** In LDG's arrivals export, 93 picks (77 events) carry the date of the day after their event while hour, minute and second are right — LDG's own residual on them stays small (e.g. `ATE Sg 11/02/2021 22:51:38.40` for an event at 10/02/2021 22:51:16, residual 0.32 s). `fetch_obs/LDG.py` moves any pick lying 1 day ± 300 s after its origin back one day and logs the count; no other LDG pick lies more than 300 s from its origin.
 

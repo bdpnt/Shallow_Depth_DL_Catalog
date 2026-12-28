@@ -8,6 +8,10 @@ Step 1 — get_all_codes  : fetch all event codes for the date range.
 Step 2 — fetch_catalog  : download the GSE2 bulletin for each code.
 Step 3 — write_catalog_to_obs : parse the GSE2 file and write .obs.
 
+The download takes 3 to 4 hours for 2020-2025, but it can be interrupted: every
+bulletin is saved as it arrives, and running it again requests only the missing
+ones. Delete <file-name> to download everything again.
+
 Usage
 -----
     python fetch_obs/ICGC.py \\
@@ -22,7 +26,9 @@ Usage
 import argparse
 import logging
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime as dt, timedelta
 
@@ -33,6 +39,22 @@ from obspy import UTCDateTime
 logger = logging.getLogger('fetch_obs.ICGC')
 
 _DEFAULT_LOG_DIR = 'fetch_obs/console_output/'
+
+_URL        = 'https://sismocat.icgc.cat/siswebclient/index.php'
+_ERROR_PAGE = "S'ha produit un error"   # sent with HTTP status 200
+
+# ICGC takes about 1.6 s to build a bulletin, whatever its size, and serves about one per
+# second in total (measured on 2026-12-28): beyond 3 requests at once, each one only waits longer.
+_N_WORKERS    = 3
+_TIMEOUT      = 30     # s
+_N_TRIES      = 3      # per request
+_RETRY_WAIT   = 2      # s, times the number of failed tries
+_PASS_WAIT    = 60     # s, before the failed bulletins are all requested once more
+_MAX_FAILURES = 20     # failed bulletins in a row before the download stops
+
+# ICGC lists a few events for which it only returns its error page (16 of 10 481 in 2020-2025).
+# Above this fraction of the codes, the download is considered incomplete.
+_MAX_NO_BULLETIN = 0.01
 
 
 def _setup_logger(log_dir):
@@ -67,7 +89,7 @@ class ICGCParams:
     start_month : int — query start month
     end_year    : int — query end year
     end_month   : int — query end month
-    mag_min     : float — minimum magnitude (default: 0)
+    mag_min     : float — minimum magnitude (default: -5, i.e. all events)
     """
     file_name:   str
     code_name:   str
@@ -77,7 +99,11 @@ class ICGCParams:
     start_month: int
     end_year:    int
     end_month:   int
-    mag_min:     float = 0
+    mag_min:     float = -5
+
+
+class IncompleteDownloadError(RuntimeError):
+    """Part of the ICGC catalog could not be downloaded."""
 
 
 # ---------------------------------------------------------------------------
@@ -95,36 +121,91 @@ def _iter_months(start_year, start_month, end_year, end_month):
             year += 1
 
 
+_thread_data = threading.local()
+
+
+def _get(params, is_valid):
+    """
+    Request a page of the ICGC website, up to _N_TRIES times.
+
+    Parameters
+    ----------
+    params   : dict — URL parameters
+    is_valid : callable(bytes) -> bool — whether the content is the expected one
+
+    Returns
+    -------
+    (content, None) on success or (None, reason) on failure, reason being _ERROR_PAGE
+    when ICGC answered with its error page.
+    """
+    if not hasattr(_thread_data, 'session'):   # one connection per thread, kept open
+        _thread_data.session = requests.Session()
+
+    reason = None
+    for n_failed in range(_N_TRIES):
+        time.sleep(_RETRY_WAIT * n_failed)
+        try:
+            response = _thread_data.session.get(_URL, params=params, timeout=_TIMEOUT)
+        except requests.exceptions.RequestException as e:
+            reason = type(e).__name__
+            continue
+        if response.status_code != 200:
+            reason = f'HTTP status {response.status_code}'
+        elif _ERROR_PAGE.encode() in response.content:
+            reason = _ERROR_PAGE
+        elif not is_valid(response.content):
+            reason = 'unexpected or truncated content'
+        else:
+            return response.content, None
+    return None, reason
+
+
 def _get_codes(year, month):
     """
     Fetch the list of event codes from the ICGC website for a given month.
 
     Returns
     -------
-    (True, list[str]) on success or (False, error_info) on failure.
+    (list[str], None) on success or (None, reason) on failure.
     """
-    url = (
-        f'https://sismocat.icgc.cat/siswebclient/index.php'
-        f'?seccio=llistat&area=locals'
-        f'&any={str(year).lstrip("0")}&mes={str(month).lstrip("0")}&idioma=ca'
-    )
-    for _ in range(3):
-        try:
-            response = requests.get(url, timeout=15)
-            break
-        except requests.exceptions.RequestException as e:
-            print(f'Request failed, retrying... ({e})')
-            time.sleep(2)
-    else:
-        return False, 'Failed after 3 retries'
+    params = {'seccio': 'llistat', 'area': 'locals', 'any': year, 'mes': int(month), 'idioma': 'ca'}
+    content, reason = _get(params, lambda c: b'</html>' in c)
+    if content is None:
+        return None, reason
 
-    if response.status_code != 200:
-        return False, response.status_code
-
-    html   = response.text
-    lines  = html.split('<a class')[1:]
+    lines  = content.decode('utf-8', errors='ignore').split('<a class')[1:]
     codes  = [event.split('>')[1].rstrip('</a') for event in lines]
-    return True, codes
+    return codes, None
+
+
+def _bulletin_code(bulletin):
+    """Event code of a complete GSE2 bulletin (bytes), or None if anything is missing."""
+    lines = bulletin.splitlines()
+    if (not bulletin.startswith(b'DATA_TYPE') or not bulletin.endswith(b'\r\n\r\n')
+            or not any(line.startswith(b'Sta ') for line in lines)):
+        return None
+    fields = lines[1].split()
+    return fields[1].decode() if len(fields) > 1 and fields[0] == b'Event' else None
+
+
+def _get_bulletin(code):
+    """Fetch the GSE2 bulletin of an event: (content, None) or (None, reason)."""
+    return _get({'seccio': 'gse', 'codi': code}, lambda c: _bulletin_code(c) == code)
+
+
+def _read_bulletins(file_name):
+    """Read a GSE2 file as {code: bulletin (bytes)}; bulletins cut short are left out."""
+    if not os.path.exists(file_name):
+        return {}
+    with open(file_name, 'rb') as f:
+        blocks = [b'DATA_TYPE' + block for block in f.read().split(b'DATA_TYPE')[1:]]
+    return {_bulletin_code(b): b for b in blocks if _bulletin_code(b) is not None}
+
+
+def _read_codes(code_name):
+    """Read the event codes written by get_all_codes."""
+    with open(code_name, 'r', encoding='utf-8', errors='ignore') as f:
+        return [line.split(',')[0].strip() for line in f if line.strip()]
 
 
 def _safe_float(s):
@@ -148,6 +229,52 @@ def _next_day(year, month, day):
     return (dt(int(year), int(month), int(day)) + timedelta(days=1)).strftime('%Y%m%d')
 
 
+def _download_bulletins(codes, part_name, max_no_bulletin):
+    """
+    Download the bulletins of a list of codes, appending each one to part_name as it arrives.
+
+    Stops early after _MAX_FAILURES failures in a row, or more than max_no_bulletin error pages.
+
+    Returns
+    -------
+    (bulletins, no_bulletin, failed, stopped) :
+        ({code: bytes}, list of codes, {code: reason}, bool)
+    """
+    bulletins, no_bulletin, failed = {}, [], {}
+    n_in_a_row = 0
+    stopped    = False
+    t0         = time.time()
+    executor   = ThreadPoolExecutor(_N_WORKERS)
+    try:
+        with open(part_name, 'ab') as f:
+            futures = {executor.submit(_get_bulletin, code): code for code in codes}
+            for n, future in enumerate(as_completed(futures), start=1):
+                code = futures[future]
+                content, reason = future.result()
+                if content is not None:
+                    f.write(content)
+                    f.flush()
+                    bulletins[code] = content
+                    n_in_a_row = 0
+                elif reason == _ERROR_PAGE:
+                    no_bulletin.append(code)
+                else:
+                    failed[code] = reason
+                    n_in_a_row += 1
+
+                if n % 100 == 0 or n == len(codes):
+                    rate = (time.time() - t0) / n
+                    print(f'  {n}/{len(codes)}  {rate:.2f} s per event, '
+                          f'{(len(codes) - n) * rate / 60:.0f} min left', flush=True)
+                if n_in_a_row >= _MAX_FAILURES or len(no_bulletin) > max_no_bulletin:
+                    print('  ICGC does not answer properly any more: download stopped')
+                    stopped = True
+                    break
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+    return bulletins, no_bulletin, failed, stopped
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -155,6 +282,8 @@ def _next_day(year, month, day):
 def get_all_codes(parameters):
     """
     Fetch all event codes for the full date range and write them to code_name.
+
+    A month that cannot be fetched stops the function, and code_name is left as it was.
 
     Parameters
     ----------
@@ -164,18 +293,21 @@ def get_all_codes(parameters):
     -------
     dict with keys: output (code_name), errors (error_name)
     """
-    with open(parameters.code_name, 'w') as f, open(parameters.error_name, 'w') as fe:
+    codes = []
+    with open(parameters.error_name, 'w') as fe:
         fe.write('### ERRORS DURING CODES FETCH\n')
         for year, month in _iter_months(
             parameters.start_year, parameters.start_month,
             parameters.end_year,   parameters.end_month,
         ):
-            status, value = _get_codes(year, month)
-            if status:
-                for code in value:
-                    f.write(f'{code}, {year}-{month}\n')
-            else:
-                fe.write(f'{year}-{month} : error {value}\n')
+            month_codes, reason = _get_codes(year, month)
+            if month_codes is None:
+                fe.write(f'{year}-{month} : error {reason}\n')
+                raise IncompleteDownloadError(f'ICGC event list of {year}-{month}: {reason}')
+            codes += [f'{code}, {year}-{month}\n' for code in month_codes]
+
+    with open(parameters.code_name, 'w') as f:
+        f.writelines(codes)
 
     print(f'Codes file written  → {parameters.code_name}')
     print(f'Errors file written → {parameters.error_name}')
@@ -184,7 +316,11 @@ def get_all_codes(parameters):
 
 def fetch_catalog(parameters):
     """
-    Download the GSE2 bulletin for each event code and append to file_name.
+    Download the GSE2 bulletin of each event code and write them to file_name.
+
+    Bulletins already in file_name, or in file_name + '.part' after an interruption,
+    are not requested again. New ones are appended to the '.part' file as they arrive;
+    file_name is written, in the order of code_name, only once the download is complete.
 
     Parameters
     ----------
@@ -192,65 +328,68 @@ def fetch_catalog(parameters):
 
     Returns
     -------
-    dict with key: output
+    dict with keys: output, n_events, n_downloaded, n_no_bulletin
+
+    Raises
+    ------
+    IncompleteDownloadError
+        If bulletins are missing at the end. Running again requests only those.
     """
-    if os.path.exists(parameters.file_name):
-        os.remove(parameters.file_name)
+    part_name = parameters.file_name + '.part'
+    codes     = _read_codes(parameters.code_name)
+    bulletins = {**_read_bulletins(parameters.file_name), **_read_bulletins(part_name)}
+    missing   = [code for code in codes if code not in bulletins]
+    print(f'ICGC: {len(codes)} events, {len(codes) - len(missing)} already downloaded')
 
-    with open(parameters.code_name, 'r', encoding='utf-8', errors='ignore') as f:
-        codes = [line.split(',')[0] for line in f]
+    max_no_bulletin = _MAX_NO_BULLETIN * len(codes)
+    new, no_bulletin, failed, stopped = _download_bulletins(missing, part_name, max_no_bulletin)
+    bulletins.update(new)
+    if failed and not stopped:
+        print(f'  {len(failed)} failed, requested once more in {_PASS_WAIT} s')
+        time.sleep(_PASS_WAIT)
+        new, more_no_bulletin, failed, stopped = _download_bulletins(
+            list(failed), part_name, max_no_bulletin)
+        bulletins.update(new)
+        no_bulletin += more_no_bulletin
 
-    first_error = True
+    with open(parameters.error_name, 'a') as fe:
+        fe.write('### ERRORS DURING EVENTS FETCH\n')
+        for code in no_bulletin:
+            fe.write(f'{code} : no bulletin (ICGC error page)\n')
+        for code, reason in failed.items():
+            fe.write(f'{code} : {reason}\n')
 
-    for code in codes:
-        if not code.strip():
-            continue
+    n_missing = sum(code not in bulletins for code in codes)
+    if n_missing > len(no_bulletin) or len(no_bulletin) > max_no_bulletin:
+        raise IncompleteDownloadError(
+            f'{n_missing} of {len(codes)} ICGC bulletins are missing (see {parameters.error_name}). '
+            f'The others are saved: run again to request only the missing ones.'
+        )
 
-        print(f'Processing code: {code}')
-        url = f'http://sismocat.icgc.cat/siswebclient/index.php?seccio=gse&codi={code}'
-
-        for _ in range(3):
-            try:
-                response = requests.get(url, timeout=10)
-                break
-            except requests.exceptions.RequestException as e:
-                print(f'Request failed, retrying... ({e})')
-                time.sleep(2)
-        else:
-            print(f'Failed to fetch {url} after 3 retries.')
-            with open(parameters.error_name, 'a') as fe:
-                if first_error:
-                    first_error = False
-                    fe.write('### ERRORS DURING EVENTS FETCH\n')
-                fe.write(f'{code} : Failed after retries\n')
-            continue
-
-        if "S'ha produit un error" in response.text:
-            print(f'Error page for code: {code}')
-            with open(parameters.error_name, 'a') as fe:
-                if first_error:
-                    first_error = False
-                    fe.write('### ERRORS DURING EVENTS FETCH\n')
-                fe.write(f'{code} : Error page received\n')
-        else:
-            with open(parameters.file_name, 'ab') as f:
-                f.write(response.content)
-            print(f'Written: {code}')
+    with open(parameters.file_name + '.tmp', 'wb') as f:
+        f.writelines(bulletins[code] for code in codes if code in bulletins)
+    os.replace(parameters.file_name + '.tmp', parameters.file_name)
+    os.remove(part_name)
 
     print(f'Catalog written → {parameters.file_name}')
-    print(f'Errors written  → {parameters.error_name}')
-    return {'output': parameters.file_name}
+    print(f'Listed by ICGC but without a bulletin: {len(no_bulletin)} (see {parameters.error_name})')
+    return {
+        'output':        parameters.file_name,
+        'n_events':      len(codes) - n_missing,
+        'n_downloaded':  len(missing) - len(no_bulletin),
+        'n_no_bulletin': len(no_bulletin),
+    }
 
 
 def write_catalog_to_obs(parameters, log_dir=None):
     """
     Convert the ICGC GSE2 catalog to the .obs bulletin format.
 
-    Only manual P/S picks are written, and those ICGC did not use to locate the
-    event ('___' in the Def column) are dropped. Only that explicit value drops a
-    pick, and any value other than '___' and 'T__' is counted in the log: the rule
-    could only be checked on the 116 events of January-February 2020 at hand,
-    which hold no unused pick.
+    Only manual P/S picks are written ('m' in the first Qual column; the next two hold
+    the polarity and the onset), and those ICGC did not use to locate the event ('___'
+    in the Def column) are dropped. Only that explicit value drops a pick, and any value
+    other than '___' and 'T__' is counted in the log: no unused manual pick was found in
+    the 294 events checked.
 
     Parameters
     ----------
@@ -260,12 +399,27 @@ def write_catalog_to_obs(parameters, log_dir=None):
     Returns
     -------
     dict with key: output
+
+    Raises
+    ------
+    IncompleteDownloadError
+        If file_name lacks more than _MAX_NO_BULLETIN of the events of code_name.
     """
     log_path = _setup_logger(log_dir or _DEFAULT_LOG_DIR)
     logger.info(f"Log file   : {log_path}")
     logger.info(f"Input file : {parameters.file_name}")
     logger.info(f"Output file: {parameters.save_name}")
     logger.info(f"mag_min    : {parameters.mag_min}")
+
+    codes     = _read_codes(parameters.code_name)
+    bulletins = _read_bulletins(parameters.file_name)
+    n_missing = sum(code not in bulletins for code in codes)
+    logger.info(f"Events listed by ICGC without a bulletin: {n_missing} of {len(codes)}")
+    if n_missing > _MAX_NO_BULLETIN * len(codes):
+        raise IncompleteDownloadError(
+            f'{parameters.file_name} holds only {len(codes) - n_missing} of the {len(codes)} events '
+            f'of {parameters.code_name}: complete the download first.'
+        )
 
     lines = _open_catalog(parameters.file_name)
 
@@ -303,7 +457,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
 
             # Magnitude: 6th line after DATA_TYPE
             mag_info       = lines[ind + 6].rstrip('\n')
-            magnitude      = _safe_float(mag_info[7:10])
+            magnitude      = _safe_float(mag_info[6:10])   # sign included
             magnitude_type = mag_info[0:6].strip()
             mag_author     = mag_info[20:29].strip()
 
@@ -334,7 +488,7 @@ def write_catalog_to_obs(parameters, log_dir=None):
                     n_picks_skip_phase += 1
                     phase_ind += 1
                     continue
-                if phase_info[99:102] != 'm__':
+                if phase_info[99:100] != 'm':
                     n_picks_skip_manual += 1
                     phase_ind += 1
                     continue
