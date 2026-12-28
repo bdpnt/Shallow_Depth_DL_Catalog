@@ -8,8 +8,9 @@ RESULT/NLL_result.csv -> NonLinLoc-SSST RESULT/SSST_result.csv), both read at
 the PDF expectation (`expect_lat`/`expect_lon`/`expect_z`), and maps on the
 report extent (Fig. 3.1):
   (a) the windowed median of the 3-D distance moved, with arrows of the median
-      horizontal move per 0.25 deg cell (window radius 0.125 deg, >= 20 events,
-      so no arrow is carried by a neighbouring cell's events);
+      horizontal move per 0.25 deg cell (window radius 0.125 deg of latitude,
+      >= 20 events; it reaches 0.17 deg east and west, so neighbouring arrows
+      share some events);
   (b) the windowed median of the depth change (> 0: deeper after).
 Same windowed-median method as `ssst_corrections.make_displacement_map`
 (`windowed_median_map`). Relief and borders from `basemap_lines`. Prints the
