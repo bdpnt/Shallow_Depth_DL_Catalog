@@ -95,6 +95,8 @@ _GRID      = '#D9D9D9'
 _EVENT_COLOR = '#00838F'
 _CM        = 1 / 2.54
 
+_LABELS = {'erh': 'ERH', 'erv': 'ERZ'}   # names used in the report
+
 
 # ---------------------------------------------------------------------------
 # Data structures
@@ -252,7 +254,7 @@ def _draw_panel(fig, rect, events, column, parameters, verbose, xlabel):
                        coastlines=parameters.coastlines,
                        resolution=parameters.basemap_resolution,
                        verbose=verbose)
-    ax.text(0.01, 0.97, {'erh': 'ERH', 'erv': 'ERZ'}[column], transform=ax.transAxes,  # panel label as in the report (ERZ)
+    ax.text(0.01, 0.97, _LABELS[column], transform=ax.transAxes,
             ha='left', va='top', fontsize=9, fontweight='bold')
     ax.set_xlim(_LON_MIN, _LON_MAX)
     ax.set_ylim(_LAT_MIN, _LAT_MAX)
@@ -334,7 +336,7 @@ def plot_period(events, fig_save, parameters):
                                events, column, parameters, verbose=(k == 0), xlabel=True)
             _draw_colorbar(fig, mesh, [cb_x / width, (bottom + (map_h - cb_h) / 2) / height,
                                        0.25 / width, cb_h / height],
-                           f'Median {column.upper()} (km), 9 × 9-cell window')
+                           f'Median {_LABELS[column]} (km), 9 × 9-cell window')
             outputs += _save(fig, f'{base}_{column}')
         return outputs
 
