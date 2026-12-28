@@ -311,7 +311,7 @@ def plot_workflow(output=None, width_cm=17.4, dpi=300):
             zorder=5)
     _badge(ax, p1.x - p1.w / 2 + 0.32, p1.y - 0.35, 1)
     _decision(ax, p1.x + 0.25, p1.y + 0.22,
-              "code in several networks:\noperator choice (not logged)",
+              "code in several networks:\noperator choice (logged)",
               manual=True)
     _arrow(ax, meta.bottom, p1.top)
     inv = _node(ax, _Box(LEFT_X, y_dsrc, LEFT_W, heights[2]), "data",
