@@ -1,7 +1,7 @@
 """
 generate_complem_figures.py
 ============================
-Produce matplotlib-based complementary figures for the final catalog.
+Produce matplotlib-based complementary figures for the merged and NLL catalogs.
 
 Requires: seisbench_env
 
@@ -19,6 +19,7 @@ Usage
     python generate_complem_figures.py
 """
 
+import argparse
 import os
 
 from complem_figures.depth_histogram   import DepthHistogramParams,   generate_figure as gen_depth_hist
@@ -85,6 +86,9 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     run_pipeline()
 
 

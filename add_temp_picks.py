@@ -4,7 +4,7 @@ add_temp_picks.py
 Orchestrate the full temp_picks ingestion pipeline.
 
 Runs each step in order and raises on the first failure to avoid downstream
-inconsistencies. Steps whose output already exists are skipped.
+inconsistencies. Only steps 1 and 2 are skipped when their output already exists.
 
 Pipeline
 --------
@@ -20,6 +20,7 @@ Usage
     python add_temp_picks.py
 """
 
+import argparse
 import os
 import sys
 
@@ -170,6 +171,9 @@ def run_pipeline():
 # ---------------------------------------------------------------------------
 
 def main():
+    argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     run_pipeline()
 
 
