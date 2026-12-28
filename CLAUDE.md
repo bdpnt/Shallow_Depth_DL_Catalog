@@ -49,7 +49,7 @@ Figures and diagnostics: `complem_figures/` → `complem_figures.md` (and `ssst_
 
 > ⚠️ `python run_NLL.py` starts the full pipeline immediately: it rewrites `obs/GLOBAL.obs` in place, regenerates the zone `.obs`/`.in` files, and begins building travel-time grids. Its only option is `--decaff`; `--help` is safe.
 
-**Sleep.** `fetch_all_bulletins.py`, `run_NLL.py` and `run_SSST.py` keep the Mac awake by default (`NLL_run/keep_awake.py`: `caffeinate -i -w <pid>`, released by itself when the process ends, crash or kill included); `--decaff` turns it off. `-i` blocks idle sleep only — closing the lid still sleeps a laptop, which freezes the run (no timeouts anywhere, so it resumes on wake) rather than killing it.
+**Sleep.** `fetch_all_bulletins.py`, `run_NLL.py` and `run_SSST.py` keep the Mac awake by default (`NLL_run/keep_awake.py`: `caffeinate -i -w <pid>`, released by itself when the process ends, crash or kill included); `--decaff` turns it off. `-i` blocks idle sleep only — closing the lid still sleeps a laptop. This only freezes `run_NLL.py` and `run_SSST.py` (no timeouts, so they resume on wake), but can stop `fetch_all_bulletins.py`, whose network requests time out: a new run then requests only the missing ICGC bulletins, but downloads RESIF again from the start.
 
 > **Environments**: `seisbench_env` is the project default — the whole pipeline (`build_global_inventory.py` → `run_SSST.py`) runs in it unprefixed. `pygmt_env` is the only exception, for the modules importing PyGMT or `xarray`.
 > - `seisbench_env` → `generate_complem_figures.py` (Gutenberg-Richter, depth maps, error maps)
