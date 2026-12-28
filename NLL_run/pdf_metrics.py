@@ -692,11 +692,10 @@ def _partial_spearman(x, y, control):
     Rank all three (ties averaged, as spearmanr does), regress the ranks of x
     and of y on the ranks of the control, and correlate the residuals.
 
-    It exists because the marginal rho of RMS against ERH is +0.00 while the
-    Nphs-controlled one is +0.62: RMS grows with the phase count and ERH falls
-    with it, and over this catalog the two effects cancel almost exactly. A
-    panel reporting the marginal number alone would read as "RMS says nothing
-    about the location error", which is the opposite of what the data holds.
+    It exists because the phase count masks part of the link between RMS and
+    ERH: RMS grows with it and ERH falls. On the October 2026 run the marginal
+    rho is +0.37 and the Nphs-controlled one +0.72, so a panel reporting the
+    marginal number alone would understate the link.
     """
     ranks = np.column_stack([rankdata(x), rankdata(y), rankdata(control)])
     design = np.column_stack([np.ones(len(ranks)), ranks[:, 2]])
