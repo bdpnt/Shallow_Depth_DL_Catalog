@@ -58,7 +58,10 @@ def run_pipeline():
         mag_type    = 'MLv',
     )
 
-    fetch_obs.RESIF.generate_catalog(params_resif)
+    if os.path.exists(params_resif.file_name):
+        print(f'RESIF: {params_resif.file_name} exists, not downloaded again (delete it to refresh)')
+    else:
+        fetch_obs.RESIF.generate_catalog(params_resif)
     fetch_obs.RESIF.write_catalog_to_obs(params_resif)
 
     # ICGC

@@ -215,7 +215,6 @@ def write_catalog_to_obs(parameters, log_dir=None):
     and 0 in the other). Any other weight is kept as is: RESIF weights are 0 or 1,
     except in a few 2021-2022 events located with NonLinLoc, where they are the
     location's own weights (0.02 to 1.69), not a pick quality.
-    The QuakeML file is also re-saved.
 
     Parameters
     ----------
@@ -339,8 +338,6 @@ def write_catalog_to_obs(parameters, log_dir=None):
     logger.info(f"Picks skipped (non-manual)            : {n_picks_skip_manual}")
     logger.info(f"Picks skipped (RESIF weight 0)        : {n_picks_skip_weight}")
     logger.info(f"Output: {parameters.save_name}")
-    catalog.write(parameters.file_name, format='QUAKEML')
-    logger.info(f"QuakeML re-saved: {parameters.file_name}")
 
     return {'output': parameters.save_name}
 

@@ -229,7 +229,7 @@ OMP CSV data is pre-processed with `_remove_fdsn_duplicates.py` and `_convert_cs
 **Script:** `fetch_all_bulletins.py`  
 **Modules:** `fetch_obs/` (one module per source)
 
-Downloads or reads each catalog and converts it to the `.obs` format. RESIF and ICGC are fetched dynamically; IGN, LDG, and OMP are read from local files in `org_catalogs/`. The run keeps the Mac awake (`caffeinate -i`); pass `--decaff` to let it idle-sleep.
+Downloads or reads each catalog and converts it to the `.obs` format. RESIF and ICGC are fetched dynamically (RESIF only if `org_catalogs/RESIF_20-25.xml` does not exist: delete it to refresh); IGN, LDG, and OMP are read from local files in `org_catalogs/`. The run keeps the Mac awake (`caffeinate -i`); pass `--decaff` to let it idle-sleep.
 
 The ICGC download takes 3 to 4 hours: its server needs about 1.6 s per bulletin and serves about one per second in total, so `fetch_obs/ICGC.py` sends 3 requests at once and no more. It can be interrupted: each bulletin is saved in `org_catalogs/ICGC_20-25.txt.part` as it arrives, a new run requests only the missing ones, and `ICGC_20-25.txt` is written once complete. Bulletins already in `ICGC_20-25.txt` are **not** downloaded again; delete the file to refresh them. An incomplete download stops the pipeline instead of being converted. ICGC lists 16 events for which it only returns an error page; they are named in `ERR_ICGC_20-25.txt`.
 
