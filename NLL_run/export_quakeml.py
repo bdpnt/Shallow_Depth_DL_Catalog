@@ -36,10 +36,10 @@ this arrangement removes.
 
 Usability rule
 --------------
-An event is unusable when its location PDF cannot be trusted. The two
-measures are those of D4.2 (v3, Sect. 3.2), computed by NLL_run/pdf_metrics.py;
-the thresholds PSI_FLAG and ETA_FLAG come from NLL_run/quality_flags.py, shared
-with pdf_metrics and the figures so they can never disagree:
+An event is unusable when its location PDF cannot be trusted or its picks do not
+fit the location. The two PDF measures are those of D4.2 (v3, Sect. 3.2),
+computed by NLL_run/pdf_metrics.py; the thresholds PSI_FLAG, ETA_FLAG and
+RMS_FLAG come from NLL_run/quality_flags.py, shared with pdf_metrics and the figures so they can never disagree:
 
   psi_overconfident   Psi = (C68 - 0.6827) / C68_sigma_n < -2: the posterior mass
                       inside the nominal one-sigma ellipsoid falls short by more
@@ -48,6 +48,8 @@ with pdf_metrics and the figures so they can never disagree:
                       outside [z - ERZ, z + ERZ] reaches at least 10 % of the
                       highest peak -> the reported depth uncertainty does not
                       cover all the main maxima
+  high_rms            RMS > 1 s at the published hypocentre: the picks do not fit
+                      it, which Psi and eta, measured on the PDF alone, cannot see
   no_pdf_metrics      no .scat cloud, or Psi / eta not computable from it
 
 Why Psi and not C68 against 0.6827 directly: the one-sigma ellipsoid is fitted to
@@ -101,7 +103,7 @@ _DEFAULT_LOG_DIR = os.path.join(_MODULE_DIR, 'console_output')
 sys.path.insert(0, _PROJECT_ROOT)
 
 from NLL_run.merge_regional_results import _ellipsoid_axis_to_xyz
-from NLL_run.quality_flags          import ETA_FLAG, PSI_FLAG
+from NLL_run.quality_flags          import ETA_FLAG, PSI_FLAG, RMS_FLAG
 from temp_picks.match_picks         import load_bulletin
 from fetch_inventory.merge_station_inventories import station_priority
 
@@ -403,9 +405,9 @@ def _confidence_ellipsoid(row):
 
 def classify(row):
     """
-    Decide whether an event's location PDF is trustworthy enough to use.
+    Decide whether an event's location is trustworthy enough to use.
 
-    See the module docstring for the two measures and their thresholds.
+    See the module docstring for the measures and their thresholds.
 
     Returns
     -------
@@ -420,6 +422,8 @@ def classify(row):
             reasons.append('psi_overconfident')
         if row['eta'] >= ETA_FLAG:
             reasons.append('eta_secondary_peak')
+    if row['RMS'] > RMS_FLAG:
+        reasons.append('high_rms')
 
     return not reasons, ','.join(reasons)
 

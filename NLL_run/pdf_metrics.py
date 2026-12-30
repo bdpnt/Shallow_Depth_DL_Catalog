@@ -26,7 +26,8 @@ see. Definitions as in D4.2 (v3, Sect. 3.2, Eqs. 3.4–3.5):
                secondary maxima)
 
 The flags are not stored: `export_quakeml.classify` applies the two thresholds
-(PSI_FLAG, ETA_FLAG, from NLL_run/quality_flags.py) when it sets `pyr:usable`.
+(PSI_FLAG, ETA_FLAG, from NLL_run/quality_flags.py), and an RMS limit, when it
+sets `pyr:usable`.
 
 Earlier versions wrote the negentropy J, an exp(-J) also named Psi, its null
 J_null_p95, and a Hartigan dip test (dip_stat, dip_pval, dip_sep_km,
@@ -782,7 +783,8 @@ def _plot_error_box_panel(ax, data, error_col, y_lim):
     """
     The flag column of the error figure: reported error of the events kept
     versus those flagged by Psi < PSI_FLAG or eta >= ETA_FLAG (the
-    `pyr:usable` rule of export_quakeml, events without metrics left out).
+    PDF part of the `pyr:usable` rule of export_quakeml, without its RMS limit;
+    events without metrics left out).
 
     Binary and unbalanced, so two boxes with their medians and counts show the
     effect better than a hexbin and a rho. Outliers are hidden — the whiskers

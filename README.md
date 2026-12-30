@@ -105,7 +105,7 @@ Shallow_Depth_DL_Catalog/
 │   ├── reformate_obs.py             # SSST: split a bulletin into per-event .nlloc_obs
 │   ├── run_ssst.py                  # SSST: iterative NLLoc + Loc2ssst workflow (one zone)
 │   ├── pdf_metrics.py               # SSST: location-PDF quality metrics from .scat clouds + their figures
-│   ├── quality_flags.py             # Ψ / η thresholds behind pyr:usable (single definition)
+│   ├── quality_flags.py             # Ψ / η / RMS thresholds behind pyr:usable (single definition)
 │   ├── keep_awake.py                # Keep the Mac awake during fetch_all_bulletins.py / run_NLL.py / run_SSST.py
 │   ├── export_quakeml.py            # Final: merge .obs + result CSV into a QuakeML bulletin
 │   └── crop_quakeml.py              # Standalone: crop the exported QuakeML to a lat/lon box
@@ -547,10 +547,10 @@ The stage merges them on `publicId` (1:1 across 46 224 events) into **`RESULT/FI
 Every event is exported, each carrying a boolean **`pyr:usable`** flag plus the metrics behind it, so a consumer can filter without recomputing anything and can re-tune the cut without rerunning the stage.
 
 ```
-usable = Ψ ≥ −2   and   η < 0.10   and   metrics present
+usable = Ψ ≥ −2   and   η < 0.10   and   RMS ≤ 1 s   and   metrics present
 ```
 
-On the 15 Oct 2026 run this flags 11 299 events (24 %): 11 223 `eta_secondary_peak`, 129 `psi_overconfident`, 53 both; events missing any of `n_scat`, Ψ or η are `no_pdf_metrics`. The reason string is exported alongside the flag. The thresholds come from `NLL_run/quality_flags.py`, shared with `pdf_metrics.py` and the figure scripts. A flag does not by itself exclude an event: it says the reported uncertainties alone may not describe its location well (report, Sect. 3.2), so `pyr:usable` is a filter for uses that rely on those uncertainties, such as DL labels.
+On the 15 Oct 2026 run this flags 11 299 events (24 %): 11 223 `eta_secondary_peak`, 129 `psi_overconfident`, 53 both (before the RMS limit); events missing any of `n_scat`, Ψ or η are `no_pdf_metrics`. The RMS limit (`high_rms`) was added on 30 December 2026: Ψ and η only describe the shape of the PDF, and 17 of that run's 74 events above 1 s passed both, up to 48.9 s. The reason string is exported alongside the flag. The thresholds come from `NLL_run/quality_flags.py`, shared with `pdf_metrics.py` and the figure scripts. A Ψ or η flag does not by itself exclude an event: it says the reported uncertainties alone may not describe its location well (report, Sect. 3.2), so `pyr:usable` is a filter for uses that rely on those uncertainties, such as DL labels.
 
 Station codes are resolved back to real network/station names: the picks carry the project's unified code (`FR.0041`), which is matched against `alternate_code` in `GLOBAL_inventory.xml` and resolved by the pick's own date. 80 codes cover more than one station (near-duplicates merged within 20 m). The date is applied first: only the stations whose epoch covers the pick are candidates, so a 2015 pick is not named after a station installed in 2019. When several cover it, the winner is the one the merge itself would keep — `station_priority()` from [§1](#1-station-inventory-fusion), so the permanent network wins and the **`XX` placeholder loses last**. Both matter: 63 of the 80 codes hold stations with overlapping epochs, and in the October 2026 run the date alone settled about 78 % of the picks on multi-station codes, the ranking the other ~32 900, on 45 codes. The log names only the codes with several stations spanning all time, currently `FR.0013` → `FR.MTHF`, not all 45. For 20 codes (~8 600 picks in that run) the name printed here and the member GTSRCE took coordinates from are different stations of the same group. Each sits within 20 m of another member of its group.
 
@@ -569,7 +569,7 @@ Everything QuakeML has no element for goes into a custom namespace, `http://shal
 | Level | Field | Meaning |
 |-------|-------|---------|
 | event | `usable` | `true` / `false` — the rule above |
-| event | `rejectReason` | `''`, or `psi_overconfident` / `eta_secondary_peak` / `no_pdf_metrics`, comma-joined |
+| event | `rejectReason` | `''`, or `psi_overconfident` / `eta_secondary_peak` / `high_rms` / `no_pdf_metrics`, comma-joined |
 | event | `Psi`, `eta` | standardized coverage deviation and secondary-peak ratio, the two measures the rule uses |
 | event | `C68`, `C68SigmaN`, `nScat` | the raw coverage, its per-event Gaussian null scatter, and the sample count backing it |
 | event | `publicId`, `sourceZone` | the catalog's join key, and which NLL zone won the dedup |

@@ -329,7 +329,7 @@ def generate_figure(parameters):
 
             if parameters.usable_only:
                 usable_mask = (df[['n_scat', 'Psi', 'eta']].notna().all(axis=1).to_numpy()
-                               & ~is_flagged(df['Psi'], df['eta']).to_numpy())
+                               & ~is_flagged(df['Psi'], df['eta'], df['RMS']).to_numpy())
 
         elif parameters.usable_only:
             raise ValueError(f"--usable needs the location-PDF columns (Psi, eta); "
@@ -552,7 +552,7 @@ def main():
                              '--format 6 on SSST_result.csv (default: erh)')
     parser.add_argument('--usable',    action='store_true',
                         help='SSST_result.csv only: keep only events flagged '
-                             'pyr:usable (Psi >= -2, eta < 0.10, metrics present)')
+                             'pyr:usable (Psi >= -2, eta < 0.10, RMS <= 1 s, metrics present)')
     parser.add_argument('--lon0',      type=float, default=-0.6275)
     parser.add_argument('--lat0',      type=float, default=43.0)
     parser.add_argument('--azimut',    type=float, default=0.0)
