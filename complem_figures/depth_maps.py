@@ -192,6 +192,7 @@ def generate_figure(params):
     events          = _read_file(params.file)
     events_filtered = _filter_dates(events, params.time_range)
 
+    os.makedirs(os.path.dirname(params.mapFolder) or '.', exist_ok=True)
     args_list = [(item, params.mapFolder) for item in events_filtered.items()]
     n_cores   = int(cpu_count() / 1.5)
     print(f'Using {n_cores}/{cpu_count()} CPU cores')

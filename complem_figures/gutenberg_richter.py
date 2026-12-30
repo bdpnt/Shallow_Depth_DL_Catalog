@@ -112,6 +112,7 @@ def generate_figure(parameters):
     plt.title('Gutenberg-Richter law')
     plt.xlim(0, 6)
     plt.ylim(10**0, 10**5)
+    os.makedirs(os.path.dirname(parameters.fig_save) or '.', exist_ok=True)
     plt.savefig(parameters.fig_save)
     plt.close(fig)
 
