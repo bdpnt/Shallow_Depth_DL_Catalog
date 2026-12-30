@@ -7,7 +7,7 @@ paths:
 
 # Stages 4–5 — NonLinLoc relocation and post-processing
 
-⚠ **Old counts**: many counts here were measured in July–August 2026, before the October 2026 run, and all are to be measured again after the final rerun. October gave: 79 416 events out of stage 2, 75 927 after stage 3's area filter and de-duplication, 57 856 events / 1 311 001 picks in `GLOBAL.obs` before the 80 km cut (521 042 picks removed by it), 51 568 events after NLL, 46 938 after SSST.
+**Counts** are those of the final run (`ssst_run2`, 28–30 December 2026) unless a date or another run is given: 79 411 events out of stage 2, 75 925 after stage 3's area filter and de-duplication, 57 849 events / 1 339 727 picks in `GLOBAL.obs` before the 80 km cut (542 971 picks removed by it), 51 692 events after NLL, 47 126 after SSST.
 
 ### 4. Earthquake Relocation (NonLinLoc)
 The study area is too large for a single NLL run, so it is split into **6 geographic zones** (overlapping events are located twice, with the same picks and stations but in two grids and with two sets of station delays), processed with up to **3 zones running concurrently** (zones are independent; NLL runs are the bottleneck).
@@ -37,8 +37,8 @@ Grids are extended **100 km beyond the zone box** on each side, to cover station
 
 #### Data loss at this stage — not accounted for anywhere else
 
-- `filter_distant_picks` drops picks from stations more than **80 km** from the event: **512 361 of 1 285 838 picks, 39.8 %**. It rewrites `obs/GLOBAL.obs` in place, but is idempotent (a rerun removes 0). The limit, `MAX_DISTANCE_KM`, is defined there once and also applied to the external picks (`temp_picks/match_picks.py`).
-- The 6 zone boxes are `_ZONES` in `run_NLL.py`. Their union does **not** cover the catalog: **5 510 events (9.5 %) fall outside every zone and are silently never relocated** (nothing west of −2.00 or east of 3.50; in the west only lat 42.50–43.50 is covered). A further 8 508 fall in two zones and are relocated twice (dedup by lowest `pdfVolume`); 1 428 more produce no solution. **Total 6 938 events, 12.0 % of `GLOBAL.obs`, absent from `NLL_result.csv`.**
+- `filter_distant_picks` drops picks from stations more than **80 km** from the event: **542 971 of 1 339 727 picks, 40.5 %**. It rewrites `obs/GLOBAL.obs` in place, but is idempotent (a rerun removes 0). The limit, `MAX_DISTANCE_KM`, is defined there once and also applied to the external picks (`temp_picks/match_picks.py`).
+- The 6 zone boxes are `_ZONES` in `run_NLL.py`. Their union does **not** cover the catalog: **5 508 events (9.5 %) fall outside every zone and are silently never relocated** (nothing west of −2.00 or east of 3.50; in the west only lat 42.50–43.50 is covered). A further 8 507 fall in two zones and are relocated twice (dedup by lowest `pdfVolume`); 649 more produce no solution (642 of them with fewer than 4 picks). **Total 6 157 events, 10.6 % of `GLOBAL.obs`, absent from `NLL_result.csv`.**
 - Second pass: a station delay is applied only with **≥ 100 phases** and `StdDev ≥ 0`.
 
 **Both stages report the location-PDF expectation, not the maximum-likelihood point.** Every NLLoc control file carries `LOCHYPOUT ... SAVE_NLLOC_EXPECTATION`, which sets the hypocenter to the expectation and **re-solves origin time, RMS, per-pick residuals, Gap and Dist there** — it re-reads each arrival's travel time from the time grids at the new point, so the reported quality belongs to the reported location. The reason is a consistency break, not a preference: NLLoc's `CovXX..ZZ`, its confidence ellipsoid and this project's `true_erh`/`true_erz` are second moments **about the expectation**, so pairing them with the mode quoted an ellipsoid that was not centred on the point it described. `pdf_metrics.py` had the same break — it whitens samples about their own mean, so `C68`, the metric gating `pyr:usable`, was testing an ellipsoid around a point the catalog did not publish.
@@ -51,5 +51,5 @@ The maximum-likelihood solution is not lost — NLLoc writes it to the `.hyp` as
 - **`run_NLL.py`** (after all 6 zones complete):
   1. Reads the 6 per-zone NLL CSV summaries, drops rows with no hypocentre or a zero `pdfVolume`, deduplicates zone-overlap events (kept: lowest `pdfVolume`), writes → `RESULT/NLL_result.csv`
   2. Rematches relocated events back to `obs/GLOBAL.obs` via `publicId` to recover metadata not present in NLL output (e.g. magnitude)
-  3. Saves matched events to `obs/NLL_result.obs` (50 918 events / 711 721 picks)
-- **`add_temp_picks.py`** (**required**, run after — `run_SSST.py` reads its output by default): augments `obs/NLL_result.obs` with picks from external sources → `obs/NLL_result_augmented.obs` (same events, **1 059 360 picks** on the 2026-10-23 run, 51 568 events from 727 742 picks: +331 618, +45.6 %; SANIMS alone +13 466)
+  3. Saves matched events to `obs/NLL_result.obs` (51 692 events / 733 721 picks)
+- **`add_temp_picks.py`** (**required**, run after — `run_SSST.py` reads its output by default): augments `obs/NLL_result.obs` with picks from external sources → `obs/NLL_result_augmented.obs` (same events, **1 035 722 picks**: +302 001, +41.2 %; SANIMS alone +10 619)

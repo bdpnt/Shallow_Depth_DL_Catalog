@@ -22,14 +22,14 @@ Seven stages, each with an orchestrator script. Per-stage detail (parameters, me
 | # | Stage | Script | Output | Rules file |
 |---|---|---|---|---|
 | 1 | Station inventory fusion | `build_global_inventory.py` (`fetch_inventory/`) | `stations/GLOBAL_inventory.xml`, `GLOBAL_code_map.txt` | `inventory.md` |
-| 2 | Catalog fetching & conversion | `fetch_all_bulletins.py` (`fetch_obs/`) | six `obs/*.obs` (75 926 events, counted after stage 3 has filtered them in place) | `fetch_harmonize.md` |
-| 3 | Catalog harmonization | `build_global_bulletin.py` (`global_obs/`) | `obs/GLOBAL.obs` (57 856 events) | `fetch_harmonize.md` |
-| 4–5 | NLL relocation (6 zones) + rematch | `run_NLL.py` (`NLL_run/`) | `RESULT/NLL_result.csv`, `obs/NLL_result.obs` (50 918) | `nll.md`, `results_format.md` |
+| 2 | Catalog fetching & conversion | `fetch_all_bulletins.py` (`fetch_obs/`) | six `obs/*.obs` (75 925 events, counted after stage 3 has filtered them in place) | `fetch_harmonize.md` |
+| 3 | Catalog harmonization | `build_global_bulletin.py` (`global_obs/`) | `obs/GLOBAL.obs` (57 849 events) | `fetch_harmonize.md` |
+| 4–5 | NLL relocation (6 zones) + rematch | `run_NLL.py` (`NLL_run/`) | `RESULT/NLL_result.csv`, `obs/NLL_result.obs` (51 692) | `nll.md`, `results_format.md` |
 | 5b | External pick ingestion (**required**) | `add_temp_picks.py` (`temp_picks/`) | `obs/NLL_result_augmented.obs` | `temp_picks.md` |
-| 6 | SSST relocation + PDF metrics | `run_SSST.py` | `RESULT/SSST_result.csv`, `obs/SSST_result.obs` (46 224) | `ssst.md`, `results_format.md` |
+| 6 | SSST relocation + PDF metrics | `run_SSST.py` | `RESULT/SSST_result.csv`, `obs/SSST_result.obs` (47 126) | `ssst.md`, `results_format.md` |
 | 7 | QuakeML export | `final_steps.py` | `RESULT/FINAL*.xml` | `export.md` |
 
-⚠ **Old counts** (table above, README, rules files): many counts here were measured in July–August 2026, before the October 2026 run, and all are to be measured again after the final rerun. October gave: 79 416 events out of stage 2, 75 927 after stage 3's area filter and de-duplication, 57 856 events / 1 311 001 picks in `GLOBAL.obs` before the 80 km cut (521 042 picks removed by it), 51 568 events after NLL, 46 938 after SSST.
+**Counts** (table above, README, rules files) are those of the final run (`ssst_run2`, 28–30 December 2026) unless a date or another run is given: 79 411 events out of stage 2, 75 925 after stage 3's area filter and de-duplication, 57 849 events / 1 339 727 picks in `GLOBAL.obs` before the 80 km cut (542 971 picks removed by it), 51 692 events after NLL, 47 126 after SSST. Values that were not measured again keep their date.
 
 Figures and diagnostics: `complem_figures/` → `complem_figures.md` (and `ssst_corrections.md`).
 

@@ -41,7 +41,7 @@ Five seismic catalogs are integrated:
 
 All catalogs are converted to a common `.obs` format, magnitudes are harmonized towards a common **ML (LDG)** scale, and events are merged into a single `GLOBAL.obs` bulletin.
 
-> **Only three of the five sources need a conversion model.** `MLv` (RESIF), `mb_Lg` (IGN) and ICGC's `ML` are regressed onto ML LDG; **the OMP ML is already equivalent to the LDG ML** for the pre-2020 events it covers, so no model is applied to it and none is needed. In `GLOBAL.obs`: 38 514 events `ML OMP`, 18 382 `ML LDG`, and 960 `MD LDG` — the last being LDG's own duration magnitude, kept as `MD` and identifiable by its `MagType`. Note that no OMP→LDG regression could have been fitted in any case, since OMP ends in 2019 and LDG is fetched only from 2020, leaving no overlapping event pair.
+> **Only three of the five sources need a conversion model.** `MLv` (RESIF), `mb_Lg` (IGN) and ICGC's `ML` are regressed onto ML LDG; **the OMP ML is already equivalent to the LDG ML** for the pre-2020 events it covers, so no model is applied to it and none is needed. In `GLOBAL.obs`: 38 513 events `ML OMP`, 18 376 `ML LDG`, and 960 `MD LDG` — the last being LDG's own duration magnitude, kept as `MD` and identifiable by its `MagType`. Note that no OMP→LDG regression could have been fitted in any case, since OMP ends in 2019 and LDG is fetched only from 2020, leaving no overlapping event pair.
 
 ### Area of interest
 
@@ -188,7 +188,7 @@ All Python scripts in this project share the same interface contract:
 - **Logging**: timestamped log files are written to a `console_output/` directory local to each sub-pipeline (SSST run journals go to `run/ssst/log/`; `complem_figures/` writes no log)
 - **Environments**: everything runs in `seisbench_env`, except the modules that draw with PyGMT, which need `pygmt_env`: `generate_complem_maps.py`, `event_maps.py`, `profile_location_map.py`, `aoi_map.py`, `source_depth_maps.py`, `ign_ldg_full_comparison.py`, `cross_section.py`, `cross_section_panels.py`, `station_map.py`, `zone_map.py`, `basemap_lines.py --dump`, and steps 4 and 7 of `build_global_bulletin.py`, which it launches itself
 
-> ⚠️ **The counts in this document are due for an update.** Many were measured in July–August 2026, before the October 2026 run, and all will change with the final rerun, after which they are to be measured again. For reference, the October run gave 79 416 events out of stage 2, 75 927 after stage 3's area filter and de-duplication, 57 856 events and 1 311 001 picks in `GLOBAL.obs` before the 80 km cut (521 042 picks removed by it), 51 568 events in `NLL_result.csv` and 46 938 in `SSST_result.csv`.
+> **The counts in this document** are those of the final run (`ssst_run2`, 28–30 December 2026) unless a date or another run is given; values that were not measured again keep their date. In short: 79 411 events out of stage 2, 75 925 after stage 3's area filter and de-duplication, 57 849 events and 1 339 727 picks in `GLOBAL.obs` before the 80 km cut (542 971 picks removed by it), 51 692 events in `NLL_result.csv` and 47 126 in `SSST_result.csv`.
 
 ---
 
@@ -206,7 +206,7 @@ build_global_inventory.py → fetch_all_bulletins.py → build_global_bulletin.p
 **Script:** `build_global_inventory.py`  
 **Module:** `fetch_inventory/merge_station_inventories.py` → `merge_inventory()`
 
-Merges all station XML inventories into a single unified inventory: 4 FDSN sources (RESIF 346 stations, ICGC 262, ORFEUS 103, GFZ 12), 12 OMP/temporary deployments (1 691 stations), and the SISCAN/MISTERIOS stations absent from the others (33, added 2026-12-27, not in the counts that follow). Each station receives a unique code of the form `NET.NNNN`; stations within 20 m of each other share a code, inheriting that of the group's **best-ranked** member. 2 414 stations in → 2 151 retained across 46 networks, grouped into 1 997 unique codes.
+Merges all station XML inventories into a single unified inventory: 4 FDSN sources (RESIF 346 stations, ICGC 262, ORFEUS 103, GFZ 12), 12 OMP/temporary deployments (1 691 stations), and the SISCAN/MISTERIOS stations absent from the others (33, added 2026-12-27). Each station receives a unique code of the form `NET.NNNN`; stations within 20 m of each other share a code, inheriting that of the group's **best-ranked** member. 2 447 stations in → 2 184 retained across 46 networks, grouped into 2 026 unique codes.
 
 The ranking is `station_priority()` in `merge_station_inventories.py`, and it is the **single rule** used everywhere a group of co-located stations has to yield one representative — the code it lends the group, the coordinates and elevation written into the NonLinLoc `GTSRCE` lines ([§4](#4-earthquake-relocation-nonlinloc)), and the station name resolved in the QuakeML export ([§8](#8-final-bulletin-export)). Lowest wins: **permanent network** (`FR RA RD ES CA LC AM`, the `perm` rows of `stations/all_networks.xlsx`) before temporary; **RESIF/RENASS** (`FR RA RD`) among the permanent ones; a station carrying a **real elevation** before one left at 0; the `XX` placeholder last; oldest `start_date` breaking ties. Before this rule the three stages each picked a different member of the same group.
 
@@ -237,19 +237,19 @@ The ICGC download takes 3 to 4 hours: its server needs about 1.6 s per bulletin 
 
 | Source | File | Events | Picks |
 |---|---|---|---|
-| OMP | `OMP_78-19.obs` | 37 859 | 673 716 |
-| RESIF | `RESIF_20-25.obs` | 11 406 | 227 432 |
-| ICGC | `ICGC_20-25.obs` | 9 511 | 289 203 |
-| LDG | `LDG_20-25.obs` | 7 968 | 280 638 |
-| IGN | `IGN_20-25.obs` | 7 004 | 159 333 |
-| OMP | `OMP_2016.obs` | 2 178 | 48 126 |
-| | **Total** | **75 926** | **1 678 448** |
+| OMP | `OMP_78-19.obs` | 37 859 | 735 139 |
+| RESIF | `RESIF_20-25.obs` | 11 405 | 207 727 |
+| ICGC | `ICGC_20-25.obs` | 9 510 | 295 415 |
+| LDG | `LDG_20-25.obs` | 7 969 | 280 647 |
+| IGN | `IGN_20-25.obs` | 7 004 | 158 548 |
+| OMP | `OMP_2016.obs` | 2 178 | 52 092 |
+| | **Total** | **75 925** | **1 729 568** |
 
-`OMP_2016.obs` is a **re-picked version of 2016** — 2 178 events against 1 568 for the same year inside `OMP_78-19.obs`. Both files are fused; the fusion resolves 1 523 of the overlapping pairs by loose matching confirmed on shared P picks.
+`OMP_2016.obs` is a **re-picked version of 2016** — 2 178 events against 1 568 for the same year inside `OMP_78-19.obs`. Both files are fused; the fusion resolves 1 524 of the overlapping pairs by loose matching confirmed on shared P picks.
 
 Three selection decisions are made here and are not revisited later:
 
-- **Only manual P/S picks are kept** — by `evaluation_mode` for RESIF, by a GSE2 `Qual` flag starting with `m` for IGN and ICGC. LDG and OMP are manual by construction. RESIF picks with a time weight of 0 — attached to the event but not used by RESIF to locate it — are dropped (since 2026-12-28; 21 835 of 241 270, median residual 1.0 s within 80 km against 0.14 s for the others). In `ssst_run1` they were ordinary picks, 7 846 of them in the final catalog. IGN picks not used in IGN's location (no `T` in the `Def` column) are dropped too (2 449 of 181 431, 74 of them in the `ssst_run1` catalog); `ICGC.py` drops a pick only when that column is explicitly empty (`___`; any other unexpected value is kept and logged), and no unused manual pick was found in the 294 events checked. In IGN and ICGC bulletins a manual pick is any `Qual` starting with `m`: until 2026-12-28 only `m__` was kept, which lost the picks with a polarity (`mc_`, `md_`; 1 200 used IGN picks, about 1–2 % of ICGC's).
+- **Only manual P/S picks are kept** — by `evaluation_mode` for RESIF, by a GSE2 `Qual` flag starting with `m` for IGN and ICGC. LDG and OMP are manual by construction. RESIF picks with a time weight of 0 — attached to the event but not used by RESIF to locate it — are dropped (since 2026-12-28; 21 824 of 241 218, median residual 1.0 s within 80 km against 0.14 s for the others). In `ssst_run1` they were ordinary picks, 7 846 of them in the final catalog. IGN picks not used in IGN's location (no `T` in the `Def` column) are dropped too (2 449 of 181 431, 74 of them in the `ssst_run1` catalog); `ICGC.py` drops a pick only when that column is explicitly empty (`___`; any other unexpected value is kept and logged), and no unused manual pick was found in the 294 events checked. In IGN and ICGC bulletins a manual pick is any `Qual` starting with `m`: until 2026-12-28 only `m__` was kept, which lost the picks with a polarity (`mc_`, `md_`; 1 200 used IGN picks, about 1–2 % of ICGC's).
 - **An event with no usable magnitude is dropped entirely**, picks included: RESIF needs a non-automatic `MLv`, LDG an ML or else an MD, IGN and ICGC take their first magnitude whatever its type, OMP anything but its −9.9 "no magnitude" code.
 - **RESIF, ICGC, IGN and LDG cover 2020–2025 only**; the entire 1978–2019 record comes from OMP. The catalog is therefore not homogeneous in source composition across time, which any completeness or rate analysis has to account for.
 
@@ -296,27 +296,27 @@ Runs the following steps in sequence:
 
 **Matching thresholds (step 6 fusion):** strict ≤15 km / ≤2 s / ≤1.5 mag units (ML–ML pairs); loose ≤50 km / ≤30 s, confirmed by ≥1 shared P-phase pick (same station, Δt ≤ 1 s).
 
-**How a merged event is built.** When events from several sources match, latitude, longitude and depth are taken from the **first** source that has them — which is RESIF whenever it contributes, since it is the main bulletin — while the magnitude becomes the **mean** of the ML values of the contributing sources, after conversion (a duration magnitude, LDG's `MD`, is left out of it). The picks of all sources are pooled, then de-duplicated by (unified station code, phase), keeping the **first** occurrence; 392 610 pick lines are removed this way, so the rule decides the arrival time of a large fraction of the catalog. `PUBLIC_ID PYRENEES_%06d` is assigned here, in chronological order, and is the join key of every later stage — note it is a *position in a list*, not a content hash, so re-running the fusion with one event inserted renumbers everything after it.
+**How a merged event is built.** When events from several sources match, latitude, longitude and depth are taken from the **first** source that has them — which is RESIF whenever it contributes, since it is the main bulletin — while the magnitude becomes the **mean** of the ML values of the contributing sources, after conversion (a duration magnitude, LDG's `MD`, is left out of it). The picks of all sources are pooled, then de-duplicated by (unified station code, phase), keeping the **first** occurrence; 389 841 pick lines are removed this way, so the rule decides the arrival time of a large fraction of the catalog. `PUBLIC_ID PYRENEES_%06d` is assigned here, in chronological order, and is the join key of every later stage — note it is a *position in a list*, not a content hash, so re-running the fusion with one event inserted renumbers everything after it.
 
 > ⚠️ **`build_global_bulletin.py` must not be re-run on already-processed bulletins.** Step 1 rewrites `obs/*.obs` **in place** and is not idempotent: on a second run it parses the already-substituted code (`FR.0041` → station name `0041`), finds no inventory match, and **deletes the pick**. Remap and fusion take the six source bulletins as an explicit list (`_source_catalogs` in `build_global_bulletin.py`, whose order is also the fusion order), so the outputs of later stages left in `obs/` are never touched — but the six themselves must come fresh from stage 2.
 
 > ⚠️ **Step 5 is interactive.** `find_and_merge_doubles` runs once per source catalog (six times) and asks for a decision on each group of events within 1 s and 50 km of each other; only pairs within 0.15 s and 10 km are merged automatically. Merges are logged with the kept and dropped `BulletinID`s, which are line numbers in the bulletin at that moment, not source event IDs; a "keep all" answer is logged by group number only.
 
-Note also that `_remove_magnitudes_under_1` is **commented out** (`fuse_bulletins.py:979`) even though `fuse_bulletins`'s own docstring still advertises the ML 1.0 cut; 31.3 % of `GLOBAL.obs` lies below ML 1.0.
+Note also that `_remove_magnitudes_under_1` is **commented out** (`fuse_bulletins.py:979`) even though `fuse_bulletins`'s own docstring still advertises the ML 1.0 cut; 34.3 % of `GLOBAL.obs` lies below magnitude 1.0.
 
 **Outputs:**
-- `obs/GLOBAL.obs` — unified catalog: **57 856 events / 1 285 838 picks** (18 070 cross-source duplicates merged)
+- `obs/GLOBAL.obs` — unified catalog: **57 849 events / 1 339 727 picks** (18 076 cross-source duplicates merged), 796 756 picks once stage 4 has removed those beyond 80 km
 - `obs/MAPS/` — one map per source bulletin after the area filter, plus `GLOBAL.pdf`
 - `obs/STATS/` — comparison figures and matched values of RESIF against ICGC, IGN and LDG
 - `mag_model/` — serialized magnitude models. The fitted relations, and how well they fit:
 
 | Model | M ≥ 2 | R² | M < 2 | R² | pairs |
 |---|---|---|---|---|---|
-| `MLv RESIF` → ML LDG | `y = 1.118x + 0.089` | 0.624 | `y = 0.762x + 0.800` | 0.511 | 3 200 |
+| `MLv RESIF` → ML LDG | `y = 1.118x + 0.089` | 0.624 | `y = 0.762x + 0.800` | 0.511 | 3 201 |
 | `mb_Lg IGN` → ML LDG | `y = 1.147x − 0.197` | 0.762 | `y = 0.802x + 0.493` | **0.343** | 3 101 |
-| `ML ICGC` → ML LDG | `y = 0.810x + 0.982` | 0.765 | `y = 0.689x + 1.225` | 0.732 | 2 068 |
+| `ML ICGC` → ML LDG | `y = 0.811x + 0.981` | 0.767 | `y = 0.687x + 1.230` | 0.734 | 2 069 |
 
-Events are paired for the fit at a deliberately strict 10 km / 2 s — tighter in distance than the fusion's strict 15 km / 2 s and far tighter than its loose 50 km / 30 s, since a regression is corrupted by a single bad pair far more than a catalog merge is. Two properties are worth knowing: every low-magnitude branch has a lower R² than its high-magnitude counterpart, but this does not make small magnitudes less accurate — the scatter of the residuals is similar on both sides (October 2026 pairs, standard deviation below / above M = 2: 0.26 / 0.27 for RESIF, 0.24 / 0.21 for IGN, 0.19 / 0.19 for ICGC); and the two branches use **different estimators** — orthogonal distance regression above M = 2, but ordinary least squares under a continuity constraint below it, which ignores the error in x. The ICGC model above was fitted on magnitudes that had lost their minus sign (see [§2](#2-catalog-fetching--conversion)). The models are applied as point estimates with no uncertainty propagated.
+Events are paired for the fit at a deliberately strict 10 km / 2 s — tighter in distance than the fusion's strict 15 km / 2 s and far tighter than its loose 50 km / 30 s, since a regression is corrupted by a single bad pair far more than a catalog merge is. Two properties are worth knowing: every low-magnitude branch has a lower R² than its high-magnitude counterpart, but this does not make small magnitudes less accurate — the scatter of the residuals is similar on both sides (October 2026 pairs, standard deviation below / above M = 2: 0.26 / 0.27 for RESIF, 0.24 / 0.21 for IGN, 0.19 / 0.19 for ICGC); and the two branches use **different estimators** — orthogonal distance regression above M = 2, but ordinary least squares under a continuity constraint below it, which ignores the error in x. The ICGC model above is fitted on magnitudes read with their sign; the one of October 2026 was not (see [§2](#2-catalog-fetching--conversion)). The models are applied as point estimates with no uncertainty propagated.
 
 ---
 
@@ -352,15 +352,15 @@ Grids are extended **100 km beyond the zone box** on each side, so that stations
 
 Two large reductions happen here, neither of them previously recorded:
 
-- **Picks from stations more than 80 km from the event are discarded** — **512 361 of 1 285 838, or 39.8 %**. The cut keeps the inversion inside the range where crustal arrivals (Pg/Sg) are the first arrivals in the 1-D model, and sharpens depth resolution, since distant arrivals constrain depth barely at all while still pulling the epicentre. `filter_distant_picks` rewrites `obs/GLOBAL.obs` in place but is idempotent (a second run removes 0).
-- **The six zone boxes do not cover the catalog.** Their union admits 52 346 of 57 856 events, so **5 510 events — 9.5 % — fall outside every zone and are silently never relocated**: nothing west of −2.00° or east of 3.50°, and in the west only latitudes 42.50–43.50. A further 8 508 events fall inside two zones and are located twice (the duplicate resolved by lowest `pdfVolume`), and 1 428 more enter a zone but yield no solution. **In total 6 938 events, 12.0 % of `GLOBAL.obs`, are absent from `RESULT/NLL_result.csv`.**
+- **Picks from stations more than 80 km from the event are discarded** — **542 971 of 1 339 727, or 40.5 %**. The cut keeps the inversion inside the range where crustal arrivals (Pg/Sg) are the first arrivals in the 1-D model, and sharpens depth resolution, since distant arrivals constrain depth barely at all while still pulling the epicentre. `filter_distant_picks` rewrites `obs/GLOBAL.obs` in place but is idempotent (a second run removes 0).
+- **The six zone boxes do not cover the catalog.** Their union admits 52 341 of 57 849 events, so **5 508 events — 9.5 % — fall outside every zone and are silently never relocated**: nothing west of −2.00° or east of 3.50°, and in the west only latitudes 42.50–43.50. A further 8 507 events fall inside two zones and are located twice (the duplicate resolved by lowest `pdfVolume`), and 649 more enter a zone but yield no solution (642 of them have fewer than 4 picks). **In total 6 157 events, 10.6 % of `GLOBAL.obs`, are absent from `RESULT/NLL_result.csv`.**
 
 | Zone | Latitude | Longitude | Events |
 |---|---|---|---|
-| 1 | 42.50 – 43.50 | −2.00 – −0.75 | 11 822 |
-| 2 | 42.50 – 43.25 | −1.00 – 0.50 | 23 333 |
-| 3 | 42.00 – 43.25 | 0.25 – 1.00 | 5 976 |
-| 4 | 42.00 – 43.00 | 0.75 – 2.25 | 14 079 |
+| 1 | 42.50 – 43.50 | −2.00 – −0.75 | 11 824 |
+| 2 | 42.50 – 43.25 | −1.00 – 0.50 | 23 331 |
+| 3 | 42.00 – 43.25 | 0.25 – 1.00 | 5 971 |
+| 4 | 42.00 – 43.00 | 0.75 – 2.25 | 14 078 |
 | 5 | 42.00 – 43.00 | 2.00 – 3.50 | 4 704 |
 | 6 | 42.75 – 43.75 | 2.25 – 3.50 | 940 |
 
@@ -432,20 +432,22 @@ It runs *between* the two relocations because the association test needs an even
 
 **SISCAN** (`TEMP_SIS`) is read from `temp_picks/all_picks/SISCAN/siscan_catalog.xml`, the QuakeML export of the University of Oviedo SEISAN bulletin (SISCAN/MISTERIOS experiments, 2014-07 → 2020-12, 740 events; Olivar-Castaño et al. 2026). More than half of its 22 761 `<pick>` elements are amplitude times (`IAML`, `APGA`, `I`, `E`, `AMP`): only P/Pg/Pn and S/Sg/Sn are kept, 9 460 picks once the SEISAN weights above 3 are dropped. The weight sets the uncertainty: 0–1 (blank = 0) → 0.05 s P / 0.15 s S, 2–3 → 0.10 s P / 0.30 s S. The file gives no network, so the converter supplies it (`_SIS_NETWORKS`) and requires a match: `SC01`–`SC15` are also PISCO nodes (network `24`), 200–400 km away.
 
-The last, **`Pamplona_PN_picks.txt`** (`TEMP_RSB`, prob ≥ 0.5), is not produced here: it is written into `temp_picks/pick_files/` by the sibling project `../PhaseNet_Pamplona` (`python main.py export`), PhaseNet picks for the Pamplona region incl. the YK temporary stations (C015–C018, F001–F003, Oct–Dec 2020). It comes **last**, so it only fills `(station, phase)` slots no other source filled, and it must exist before `add_temp_picks.py` runs. So must `pick_files/viehla_final.obs` (`TEMP_OBS`), a hand-placed copy of `temp_picks/all_picks/viehla_final.obs`. The figures below were measured over eight sources, before SANIMS, SISCAN and Pamplona were added, before the 80 km limit on added picks — and before the 2026-10-14 `TEMP_OTH` fixes below, which change them.
+The last, **`Pamplona_PN_picks.txt`** (`TEMP_RSB`, prob ≥ 0.5), is not produced here: it is written into `temp_picks/pick_files/` by the sibling project `../PhaseNet_Pamplona` (`python main.py export`), PhaseNet picks for the Pamplona region incl. the YK temporary stations (C015–C018, F001–F003, Oct–Dec 2020). It comes **last**, so it only fills `(station, phase)` slots no other source filled, and it must exist before `add_temp_picks.py` runs. So must `pick_files/viehla_final.obs` (`TEMP_OBS`), a hand-placed copy of `temp_picks/all_picks/viehla_final.obs`.
 
 `pick_files/merged_other.txt` (`TEMP_OTH`) is **assembled by hand, not by code**: the plain concatenation of the HYPO71 phase files in `temp_picks/all_picks/PICKS_MATTHIEU/`, in the order argeles, data_bigorre_naturels, nat_pisco, stryde, spf, maupasacq_seismotech_reprocessed (CR stripped). In HYPO71 both the P and the S seconds count from the card's HH:MM and may exceed 60. Until 2026-10-14 the converter read the S as an offset from the P, which put every `TEMP_OTH` S late by its line's P second, and `merged_other.txt` was built from a reformatted `maupasacq.txt` that had carried P seconds ≥ 60 into the next minute without adjusting the S (5 950 S picks 60 s late; that copy is deleted). A `TEMP_OTH` line whose P is quality 4 is dropped whole, S included.
 
-Measured across the eight sources:
+Measured across the eleven sources, for 32.8 M input picks:
 
 | Outcome | Picks |
 |---|---|
-| **Added** | **308 731** (711 721 → 1 020 452, +43.4 %) |
-| Skipped — no bulletin event within 60 s | 31 881 596 |
-| Skipped — duplicate `(station, phase)` on the event | 534 312 |
-| Skipped — travel time outside the theoretical band | 201 200 |
-| Skipped — ambiguous, several events matched | 1 661 |
-| Skipped — station not in inventory | 0 (such picks were already dropped by step 5: about 11.5 M on 2026-10-23, mostly 43 `PY*`/`PE*` stations of the pyrope dataset) |
+| **Added** | **302 001** (733 721 → 1 035 722, +41.2 %) |
+| Skipped — no bulletin event within 60 s | 31 881 512 |
+| Skipped — duplicate `(station, phase)` on the event | 430 370 |
+| Skipped — travel time outside the theoretical band | 165 778 |
+| Skipped — station more than 80 km from the event | 38 706 |
+| Skipped — ambiguous, several events matched | 2 046 |
+| Dropped — `*` pick without its S−P partner | 56 |
+| Skipped — station not in inventory | 0 (such picks were already dropped by step 5: 10.9 M in the pyrope dataset alone, from 43 `PY*`/`PE*` stations) |
 
 The 99 % rejection rate is expected and is the point: these are **continuous PhaseNet detection streams**, not curated bulletins, so the stage is an association problem rather than a merge. Ambiguous picks are **discarded rather than guessed** — a wrong association would inject a false arrival into the SSST relocation and corrupt both the hypocentre and the station correction derived from it, whereas a discarded pick costs only information.
 
@@ -483,9 +485,9 @@ Per zone:
 3. **`NLL_run/run_ssst.py`** — builds the initial **P and S** travel-time grids (`VpVs = -9.99`: real S grids, so S station terms are gridded independently; skipped when already present), then runs the iteration loop. Fails fast on any non-zero NLLoc/Loc2ssst exit, on fatal disk/memory errors in the subprocess logs, and on empty obs/grid globs. Supports partial campaigns and resuming (`--iteration-start` / `--iteration-stop`). It raises the open-file limit, and stops if it stays below 2 048 (then run `ulimit -n 20480` in the terminal and start again).
 4. **Grid cleanup** — each iteration's input grid set (the initial grids at iteration 0) is deleted as soon as its Loc2ssst succeeds, so at most two sets are on disk; the last one is deleted when the zone is done, unless `--keep-grid` is given (to reuse the final SSST model). A partial campaign keeps its last set, with its symlinks materialized, as the resume input.
 
-Once all zones are complete, the final-iteration CSVs feed the same chain as the NLL stage: `merge_regional_results.merge_bulletins` → `RESULT/SSST_result.csv` (zone-overlap duplicates resolved by lowest `pdfVolume`), then `match_pre_post_relocation.save_bulletin` rematching against `obs/NLL_result_augmented.obs` → `obs/SSST_result.obs`. **50 918 → 46 224 events**; the 4 694 lost are mostly the `LSPHSTAT` phase minimum of 6, against NLL's 4.
+Once all zones are complete, the final-iteration CSVs feed the same chain as the NLL stage: `merge_regional_results.merge_bulletins` → `RESULT/SSST_result.csv` (zone-overlap duplicates resolved by lowest `pdfVolume`), then `match_pre_post_relocation.save_bulletin` rematching against `obs/NLL_result_augmented.obs` → `obs/SSST_result.obs`. **51 692 → 47 126 events**; of the 4 566 lost, 4 523 have fewer than the `LSPHSTAT` minimum of 6 phases (NLL needs 4) and 43 were moved outside every zone by the NLL stage.
 
-`LSPHSTAT = [0.15, 6, 200.0, 0.3, 0.5, 10.0]` — RMS ≤ 0.15 s, ≥ 6 phases, gap ≤ 200°, P/S residual ≤ 0.3/0.5 s, ellipsoid `Len3` ≤ 10 km — selects which events *teach* the corrections, and is deliberately stricter than what *receives* them: a residual from a badly-located event measures the location error, not the velocity-model error. Its `NRdgsMin` doubles as the NLLoc min-phases threshold, read back out of the generated Loc2ssst control file so the two selections cannot drift apart. The selection widens as locations improve — 23 727 events admitted at iteration 0, 34 674 by the final relocation.
+`LSPHSTAT = [0.15, 6, 200.0, 0.3, 0.5, 10.0]` — RMS ≤ 0.15 s, ≥ 6 phases, gap ≤ 200°, P/S residual ≤ 0.3/0.5 s, ellipsoid `Len3` ≤ 10 km — selects which events *teach* the corrections, and is deliberately stricter than what *receives* them: a residual from a badly-located event measures the location error, not the velocity-model error. Its `NRdgsMin` doubles as the NLLoc min-phases threshold, read back out of the generated Loc2ssst control file so the two selections cannot drift apart. The selection widens as locations improve — 25 969 events admitted at iteration 0, 35 991 by the final relocation (events in two zones counted twice).
 
 The SSST control files are derived from `run/nll/run_<N>_DELAYS.in`, the **first-pass** NLL file, so the NLL stage's static `LOCDELAY` corrections are deliberately not inherited: iteration 0 at L = 9999 km recomputes that same quantity from scratch, and keeping both would double-count. `LSGRID`/`LSOUTGRID` are re-gridded from the `LOCGRID` extent to a coarse **1 km** spacing, since Loc2ssst holds two full buffers in RAM per instance — and since the correction field is intrinsically smooth at the kernel scale, sampling it finer than the smallest `L` would add nothing.
 
@@ -493,19 +495,19 @@ Every SSST iteration reports the expectation, not only the final relocation — 
 
 #### Location-PDF quality metrics — `NLL_run/pdf_metrics.py`
 
-Run automatically by `run_SSST.py` as its last step, once the merge and the rematch are done. It reads the per-event `.scat` scatter clouds of each zone's final SSST iteration, joins them to the merged catalog on `(source, publicId)`, rewrites `RESULT/SSST_result.csv` in place with six extra columns (`ellipsoidVolume`, `n_scat`, `C68`, `C68_sigma_n`, `Psi`, `eta`), and saves the diagnostic figures described below. Runtime is ~65 s for ~46 000 events (~50 s for the metrics, ~15 s for the figures).
+Run automatically by `run_SSST.py` as its last step, once the merge and the rematch are done. It reads the per-event `.scat` scatter clouds of each zone's final SSST iteration, joins them to the merged catalog on `(source, publicId)`, rewrites `RESULT/SSST_result.csv` in place with six extra columns (`ellipsoidVolume`, `n_scat`, `C68`, `C68_sigma_n`, `Psi`, `eta`), and saves the diagnostic figures described below. Runtime is ~95 s for ~47 000 events.
 
 The step is deliberately **non-fatal**: at that point the campaign's results are already written, so a metrics failure prints a warning instead of making a multi-hour run look like it failed. It is also idempotent — re-running replaces the columns rather than duplicating them — so it can be repeated standalone at any time, on any campaign.
 
 The metrics exist to decide **which events' reported uncertainty can be trusted** (definitions: D4.2 v3, Sect. 3.2; thresholds in `NLL_run/quality_flags.py`):
 
 - **C_68** (`C68`) — the fraction of the PDF samples inside the nominal one-sigma ellipsoid. `C_68 > 0.6827`: the quoted `ERH`/`ERZ` are **conservative**; `C_68 < 0.6827`: **over-confident**.
-- **Ψ** (`Psi`), the **standardized coverage deviation** `(C_68 − 0.6827) / C68_sigma_n`. `C_68` cannot be read on its own: the ellipsoid is fitted to the very samples being tested, so even a Gaussian cloud scatters around 0.6827, and not binomially (0.013 simulated vs 0.021 binomial at n ≈ 479). `C68_sigma_n` is that scatter, simulated from Gaussian clouds of the event's own sample count. **Flag: Ψ < −2.**
+- **Ψ** (`Psi`), the **standardized coverage deviation** `(C_68 − 0.6827) / C68_sigma_n`. `C_68` cannot be read on its own: the ellipsoid is fitted to the very samples being tested, so even a Gaussian cloud scatters around 0.6827, and not binomially (0.013 simulated vs 0.021 binomial at n ≈ 479; 0.0039 simulated at the n = 5 000 of the final run). `C68_sigma_n` is that scatter, simulated from Gaussian clouds of the event's own sample count. **Flag: Ψ < −2.**
 - **η** (`eta`), the **secondary-peak ratio**. The depth samples are smoothed into a density `f` (0.05 km bins, Gaussian kernel σ = 0.5 km, cut at 4σ); η is the height of the highest peak of `f` outside `[z − ERZ, z + ERZ]` (`z = expect_z`, `ERZ = true_erz`) divided by the height of the highest peak. η = 0: no peak outside; η = 1: the most likely depth itself lies outside. **Flag: η ≥ 0.10**, calibrated in the report by injecting secondary maxima.
 
 > Both measure whether the reported uncertainty is **self-consistent**, not whether the location is **accurate**. Velocity-model error is a bias neither can see.
 
-On the 15 Oct 2026 run (D4.2 v3): 129 events with Ψ < −2 (0.3 %), 11 223 with η ≥ 0.10 (24 %, of which 998 with η = 1), 53 flagged by both. The η flag follows the recording geometry (gap, arrivals, nearest station); the Ψ < −2 flag shows no such trend, being rare everywhere. The value of Ψ does follow it: Ψ is higher, i.e. the ellipsoid more conservative, with fewer arrivals (ρ = −0.67) and a larger gap (ρ = +0.53).
+On the final run: 83 events with Ψ < −2 (0.2 %), 8 259 with η ≥ 0.10 (17.5 %, of which 1 018 with η = 1), 70 flagged by both. The 15 Oct 2026 run (D4.2 v3) had 129, 11 223 (24 %) and 53. The η flag follows the recording geometry (gap, arrivals, nearest station); the Ψ < −2 flag shows no such trend, being rare everywhere. The value of Ψ does follow it: Ψ is higher, i.e. the ellipsoid more conservative, with fewer arrivals (ρ = −0.77) and a larger gap (ρ = +0.58).
 
 Earlier versions computed a negentropy `J`, an `exp(−J)` also named `Psi`, its null `J_null_p95` and a Hartigan dip test (`dip_*`). They are removed; a re-run drops these columns from an old CSV so the old `exp(−J)` can never be read as the new Ψ.
 
@@ -539,10 +541,10 @@ The campaign configuration (`RUN_NAME`, `CHAR_DISTS`, `VPVS`, core counts, `LSPH
 
 | Input | Holds | Missing |
 |-------|-------|---------|
-| `obs/SSST_result.obs` | magnitudes, all 1 001 095 phase picks | numbers rounded to the header's display precision |
+| `obs/SSST_result.obs` | magnitudes, all 1 016 098 phase picks | numbers rounded to the header's display precision |
 | `RESULT/SSST_result.csv` | full-precision hypocentres, confidence ellipsoid, PDF quality metrics | magnitude, picks |
 
-The stage merges them on `publicId` (1:1 across 46 224 events) into **`RESULT/FINAL.xml`**, a QuakeML 1.2 bulletin — the first output of this project in a format readable outside it. Hypocentres, uncertainties and quality come from the CSV at full precision; the `.obs` supplies only the magnitude and the picks. Runtime ~5 min, peak ~3.4 GB RAM, ~0.86 GB output.
+The stage merges them on `publicId` (1:1 across 47 126 events) into **`RESULT/FINAL.xml`**, a QuakeML 1.2 bulletin — the first output of this project in a format readable outside it. Hypocentres, uncertainties and quality come from the CSV at full precision; the `.obs` supplies only the magnitude and the picks. Runtime ~5 min, peak ~3.4 GB RAM, ~0.91 GB output.
 
 Every event is exported, each carrying a boolean **`pyr:usable`** flag plus the metrics behind it, so a consumer can filter without recomputing anything and can re-tune the cut without rerunning the stage.
 
@@ -550,11 +552,11 @@ Every event is exported, each carrying a boolean **`pyr:usable`** flag plus the 
 usable = Ψ ≥ −2   and   η < 0.10   and   RMS ≤ 1 s   and   metrics present
 ```
 
-On the 15 Oct 2026 run this flags 11 299 events (24 %): 11 223 `eta_secondary_peak`, 129 `psi_overconfident`, 53 both (before the RMS limit); events missing any of `n_scat`, Ψ or η are `no_pdf_metrics`. The RMS limit (`high_rms`) was added on 30 December 2026: Ψ and η only describe the shape of the PDF, and 17 of that run's 74 events above 1 s passed both, up to 48.9 s. The reason string is exported alongside the flag. The thresholds come from `NLL_run/quality_flags.py`, shared with `pdf_metrics.py` and the figure scripts. A Ψ or η flag does not by itself exclude an event: it says the reported uncertainties alone may not describe its location well (report, Sect. 3.2), so `pyr:usable` is a filter for uses that rely on those uncertainties, such as DL labels.
+This flags 8 289 events (17.6 %): 8 259 `eta_secondary_peak`, 83 `psi_overconfident` and 74 `high_rms`, some for several reasons (the 15 Oct 2026 run had 11 299, without the RMS limit); events missing any of `n_scat`, Ψ or η are `no_pdf_metrics`. The RMS limit (`high_rms`) was added on 30 December 2026: Ψ and η only describe the shape of the PDF, and 17 of that run's 74 events above 1 s passed both, up to 48.9 s. The reason string is exported alongside the flag. The thresholds come from `NLL_run/quality_flags.py`, shared with `pdf_metrics.py` and the figure scripts. A Ψ or η flag does not by itself exclude an event: it says the reported uncertainties alone may not describe its location well (report, Sect. 3.2), so `pyr:usable` is a filter for uses that rely on those uncertainties, such as DL labels.
 
-Station codes are resolved back to real network/station names: the picks carry the project's unified code (`FR.0041`), which is matched against `alternate_code` in `GLOBAL_inventory.xml` and resolved by the pick's own date. 80 codes cover more than one station (near-duplicates merged within 20 m). The date is applied first: only the stations whose epoch covers the pick are candidates, so a 2015 pick is not named after a station installed in 2019. When several cover it, the winner is the one the merge itself would keep — `station_priority()` from [§1](#1-station-inventory-fusion), so the permanent network wins and the **`XX` placeholder loses last**. Both matter: 63 of the 80 codes hold stations with overlapping epochs, and in the October 2026 run the date alone settled about 78 % of the picks on multi-station codes, the ranking the other ~32 900, on 45 codes. The log names only the codes with several stations spanning all time, currently `FR.0013` → `FR.MTHF`, not all 45. For 20 codes (~8 600 picks in that run) the name printed here and the member GTSRCE took coordinates from are different stations of the same group. Each sits within 20 m of another member of its group.
+Station codes are resolved back to real network/station names: the picks carry the project's unified code (`FR.0041`), which is matched against `alternate_code` in `GLOBAL_inventory.xml` and resolved by the pick's own date. 84 codes cover more than one station (near-duplicates merged within 20 m). The date is applied first: only the stations whose epoch covers the pick are candidates, so a 2015 pick is not named after a station installed in 2019. When several cover it, the winner is the one the merge itself would keep — `station_priority()` from [§1](#1-station-inventory-fusion), so the permanent network wins and the **`XX` placeholder loses last**. Both matter: 68 of the 84 codes hold stations with overlapping epochs, and the date alone settled about 79 % of the picks on multi-station codes, the ranking the other ~32 300, on 48 codes. The log names only the codes with several stations spanning all time, currently `FR.0013` → `FR.MTHF`, not all 48. For 20 codes (~5 900 picks) the name printed here and the member GTSRCE took coordinates from are different stations of the same group. Each sits within 20 m of another member of its group.
 
-Resolution is a judgement, so it is never destructive. Every pick keeps its unified code in `pyr:unifiedCode`, and whenever the code covers more than one station the **stations that were not chosen are exported too**, in `pyr:alternateStations` — including those whose epoch does not cover the pick, since an epoch that excludes a real pick is itself a sign the metadata may be wrong. The stations behind one unified code sit next to each other, so if the resolved label turns out to be wrong, those are exactly the places to fetch waveforms from instead. This affects ~15 % of picks (150 395 on multi-station codes).
+Resolution is a judgement, so it is never destructive. Every pick keeps its unified code in `pyr:unifiedCode`, and whenever the code covers more than one station the **stations that were not chosen are exported too**, in `pyr:alternateStations` — including those whose epoch does not cover the pick, since an epoch that excludes a real pick is itself a sign the metadata may be wrong. The stations behind one unified code sit next to each other, so if the resolved label turns out to be wrong, those are exactly the places to fetch waveforms from instead. This affects ~15 % of picks (150 716 on multi-station codes).
 
 #### QuakeML output
 
@@ -583,21 +585,21 @@ Everything QuakeML has no element for goes into a custom namespace, `http://shal
 
 #### Which file to read
 
-`read_events('RESULT/FINAL.xml')` loads the whole catalog in one call — 46 224 events in 255 s, zero warnings, every field surviving the round trip — **but it peaks at ~15 GB of RAM**, because 46 224 events and 1 001 095 picks become roughly two million Python objects, each with a registered `ResourceIdentifier`. Measured per object: 12.5 KB per pick+arrival and 55.8 KB per event, so **the picks are 83 % of the cost**.
+`read_events('RESULT/FINAL.xml')` loads the whole catalog in one call — measured on the August 2026 export, 46 224 events in 255 s, zero warnings, every field surviving the round trip — **but it peaks at ~15 GB of RAM**, because 46 224 events and 1 001 095 picks become roughly two million Python objects, each with a registered `ResourceIdentifier`. Measured per object: 12.5 KB per pick+arrival and 55.8 KB per event, so **the picks are 83 % of the cost**.
 
 The stage therefore writes the same catalog three ways. They are redundant on purpose: pick whichever matches what you are doing.
 
-| File | Holds | Size | `read_events` cost |
+| File | Holds | Size | `read_events` cost (August 2026) |
 |------|-------|------|--------------------|
-| `FINAL.xml` | everything, one file | 834 MB | 15.1 GB / 255 s |
-| `FINAL_catalog.xml` | all 46 224 events, **no picks or arrivals** | 178 MB | 2.5 GB / 33 s |
-| `FINAL_<from>_<to>.xml` | the full bulletin cut into 5-year calendar periods | 0.1–322 MB | 0.05–6.0 GB |
+| `FINAL.xml` | everything, one file | 908 MB | 15.1 GB / 255 s |
+| `FINAL_catalog.xml` | all 47 126 events, **no picks or arrivals** | 200 MB | 2.5 GB / 33 s |
+| `FINAL_<from>_<to>.xml` | the full bulletin cut into 5-year calendar periods | 0.4–353 MB | 0.05–6.0 GB |
 
 - **Want a catalog?** `FINAL_catalog.xml` — origins, magnitudes, quality, uncertainties and the `pyr:` usability fields, minus the phases. This is the FDSN convention (`includearrivals=false`), and it is what most analyses need.
 - **Want phases for a period?** the matching `FINAL_<from>_<to>.xml`. Which file holds an event follows from its date alone. The parts partition `FINAL.xml` exactly — no event appears twice, none is missing — and each is independently schema-valid, so `read_events` accepts a glob to recombine any subset.
 - **Want everything at once?** `FINAL.xml`, on a machine with the memory for it.
 
-Parts are far from equal, and five-year bins do not make them so: pick density rises from ~7 picks/event in the 1980s to ~28 in the 2020s, and the network densified on top of that. `FINAL_2020_2024.xml` alone holds **14 537 events and 401 295 picks — 40 % of every pick in the catalog** — and measures 6.0 GB to load, against 88 KB and 0.05 GB for `FINAL_1975_1979.xml`. So the split removes the 15 GB requirement but leaves one genuinely heavy file. If a harder ceiling is ever needed, `_SPLIT_YEARS` in `NLL_run/export_quakeml.py` is the single knob: setting it to 2 or 1 re-cuts every period, not only the dense ones. Delete the old `FINAL_<from>_<to>.xml` files first: the export does not, and a glob would then read events twice. `NLL_run/export_quakeml.py` takes `--no-catalog` / `--no-parts` to skip either companion, and `NLL_run/crop_quakeml.py` extracts a lat/lon box from an existing `FINAL.xml`.
+Parts are far from equal, and five-year bins do not make them so: pick density rises from ~8 picks/event in the 1980s to ~28 in the 2020s, and the network densified on top of that. `FINAL_2020_2024.xml` alone holds **14 535 events and 414 393 picks — 41 % of every pick in the catalog** — and measured 6.0 GB to load, against 0.4 MB and 0.05 GB for `FINAL_1975_1979.xml`. So the split removes the 15 GB requirement but leaves one genuinely heavy file. If a harder ceiling is ever needed, `_SPLIT_YEARS` in `NLL_run/export_quakeml.py` is the single knob: setting it to 2 or 1 re-cuts every period, not only the dense ones. Delete the old `FINAL_<from>_<to>.xml` files first: the export does not, and a glob would then read events twice. `NLL_run/export_quakeml.py` takes `--no-catalog` / `--no-parts` to skip either companion, and `NLL_run/crop_quakeml.py` extracts a lat/lon box from an existing `FINAL.xml`.
 
 ```python
 from obspy import read_events
@@ -608,13 +610,13 @@ phases = read_events('RESULT/FINAL_2020_2024.xml')
 phases[0].picks[0].extra['alternateStations'].value
 ```
 
-For anything that does not need objects in memory, **stream instead**: `lxml.etree.iterparse` walks all 46 224 events of the full file in seconds at flat memory, and the `pyr:` fields are plain child elements of `<event>` and `<pick>` (namespace `{http://shallow-depth-dl-catalog/quakeml/1.0}`). That is how every verification of this file was run.
+For anything that does not need objects in memory, **stream instead**: `lxml.etree.iterparse` walks all 47 126 events of the full file at flat memory, and the `pyr:` fields are plain child elements of `<event>` and `<pick>` (namespace `{http://shallow-depth-dl-catalog/quakeml/1.0}`). That is how every verification of this file was run.
 
 Three caveats a reader of `FINAL.xml` needs:
 
 - **The hypocentre is the PDF expectation, and the mode is right beside it.** The preferred origin is the mean of the location PDF; the second origin is its maximum-likelihood point, and for a non-Gaussian event the two can sit further apart than the quoted error. That is not an inconsistency in the file — it is the honest shape of the answer, and `Ψ`, `C68` and `eta` say which events it applies to. A reader who wants one number should take the preferred origin, which is the one the uncertainty and the quality actually describe. The reasoning, and what changed when the catalog switched, is in [Which hypocentre the catalog reports](#which-hypocentre-the-catalog-reports).
 - **The DOF scaling is mixed inside `OriginUncertainty`, by design.** The `ConfidenceEllipsoid` axes keep NLLoc's 3-DOF 68 % scaling, while `horizontalUncertainty` and the depth uncertainty carry the catalog's own `true_erh` (2-DOF) and `true_erz` (1-DOF). Those are the values the rest of the catalog uses, but neither is a projection of the other. NLLoc reports azimuth/dip for axes 1 and 2 only, so the major-axis orientation QuakeML requires is reconstructed from their cross product.
-- **`Mag 0.00` on OMP events (5 162 in October 2026) is a placeholder, not a measurement**, and is written through unchanged because magnitudes are recomputed later. The raw OMP `.mag` files hold the literal string `0.0` for ~19 % of events; the neighbouring `0.1` bin holds 148, and the zero fraction falls from ~40 % to 0.3 % in 2013 when OMP began computing ML systematically. `LDG.py` and `RESIF.py` skip magnitude-less events instead of filling them, so a 0.00 from another source is real (one LDG event in October 2026). Do not fit that bin as data.
+- **`Mag 0.00` on OMP events (5 210) is a placeholder, not a measurement**, and is written through unchanged because magnitudes are recomputed later. The raw OMP `.mag` files hold the literal string `0.0` for ~19 % of events; the neighbouring `0.1` bin holds 148, and the zero fraction falls from ~40 % to 0.3 % in 2013 when OMP began computing ML systematically. `LDG.py` and `RESIF.py` skip magnitude-less events instead of filling them, so a 0.00 from another source is real (one LDG event). Do not fit that bin as data.
 
 ---
 
@@ -683,11 +685,11 @@ w_e                     = exp(-|x_e - x|² / L_i²) + weight_floor
 
 The distance is **event-to-grid-node** — the station's own position never enters the weight, which is what makes the correction *source*-specific. `res = obs − pred` and the correction is **added** to the predicted travel time, so **red = arrivals later than the 1-D model predicts** (the real path is slower), blue = earlier. Each iteration's field is an **increment** on the previous grids; the correction the final grids carry is the sum of the four.
 
-The script follows the current schedule of `run_SSST.py` (four iterations). The October 2026 run had a fifth one at 1 km: on that run the script reads `loc_ssst_corr4`, the relocation made before the 1 km correction, not its published locations. The event counts, ρ and displacement values quoted below were measured in August 2026 on the campaign **before** it, with five iterations, and are to be measured again after the rerun. The spread map prints the ρ of the run it draws.
+The script follows the current schedule of `run_SSST.py` (four iterations). The October 2026 run had a fifth one at 1 km: on that run the script reads `loc_ssst_corr4`, the relocation made before the 1 km correction, not its published locations. The event counts, ρ and displacement values quoted below are those of the final run (`ssst_run2`). The spread map prints the ρ of the run it draws.
 
 Two products, from one reconstruction:
 
-- `<run>_station_atlas.pdf` — one page per station×phase field (all 300 with ≥ 100 usable arrivals, `--min-picks`): the four increments (`9999 → 50 → 15 → 5 km`, panels a–d) then their cumulative total (e), as depth-slice maps on a shared diverging scale, 3 rows × 2 at printed width with a one-line station header. `--product page --station STA:PHASE` writes a single such page, without header, as `<run>_<STA>_<PHASE>.png/.pdf`. Nodes with no event inside the smoothing kernel are greyed — the field there is only the station static term. A station falling in two zones is drawn in the zone where it has the most arrivals, since the two zones ran separate `Loc2ssst` passes over different event sets and their fields are independent.
+- `<run>_station_atlas.pdf` — one page per station×phase field (all 327 with ≥ 100 usable arrivals, `--min-picks`): the four increments (`9999 → 50 → 15 → 5 km`, panels a–d) then their cumulative total (e), as depth-slice maps on a shared diverging scale, 3 rows × 2 at printed width with a one-line station header. `--product page --station STA:PHASE` writes a single such page, without header, as `<run>_<STA>_<PHASE>.png/.pdf`. Nodes with no event inside the smoothing kernel are greyed — the field there is only the station static term. A station falling in two zones is drawn in the zone where it has the most arrivals, since the two zones ran separate `Loc2ssst` passes over different event sets and their fields are independent.
 - `<run>_spread_map.pdf` — one catalog-wide map: at each event, the spread **across its recording stations** of the total correction applied to its P picks. A correction common to every station of an event is absorbed exactly by the origin time and cannot move the hypocentre, so the across-station dispersion, not the mean, is the part of the field that *can* relocate. It is **not** a map of where SSST actually did relocate — see the caveat below.
 
 ```bash
@@ -704,7 +706,7 @@ python complem_figures/ssst_corrections.py --product page --station CA.0051:S
 
 Parsing the ~276 k per-event `.hyp` files takes ~100 s and is cached as `.npz` per (zone, iteration) in `run/ssst_corrections_cache/` (33 MB), so only the first run pays for it. The cache is keyed on the run name: delete it after a new campaign that reuses the same `RUN_NAME`.
 
-**How the maps are drawn.** Nothing is interpolated between map nodes: `pcolormesh` draws one flat cell per node, and every node is an independent evaluation of the formula above. The smoothness on the page *is* the Gaussian kernel — the field is intrinsically smooth at scale `L`. That makes the node spacing a real constraint: the `--map-spacing` default of 0.02° is ~2.2 km in latitude and ~1.6 km in longitude at 43°N, finer than the smallest kernel (`L = 5 km`). The full 300-page atlas keeps it (212 s on the five-iteration October run); drop to `--map-spacing 0.005` with `--stations` for smoother cells on the pages that need to be publication-grade, at ~55 s per page.
+**How the maps are drawn.** Nothing is interpolated between map nodes: `pcolormesh` draws one flat cell per node, and every node is an independent evaluation of the formula above. The smoothness on the page *is* the Gaussian kernel — the field is intrinsically smooth at scale `L`. That makes the node spacing a real constraint: the `--map-spacing` default of 0.02° is ~2.2 km in latitude and ~1.6 km in longitude at 43°N, finer than the smallest kernel (`L = 5 km`). The full atlas keeps it (212 s for 300 pages on the five-iteration October run); drop to `--map-spacing 0.005` with `--stations` for smoother cells on the pages that need to be publication-grade, at ~55 s per page.
 
 **A shared map frame is optional.** By default each page is framed on its own station's events and the station itself — tight, but not comparable from page to page. `--extent=lon0,lon1,lat0,lat1` (the `=` form is required when `lon0` is negative) puts every page on one frame, clipped to each zone's `LSGRID` as read from `run/ssst/run_<N>_SSST.in`. That clipping matters: zone 2's correction grid spans only lon −2.20 to 1.74 at 43°N, so a full-Pyrenees frame is largely territory where `Loc2ssst` computed nothing, and it is greyed rather than filled with the station's static term. On a `-2.25,3.5,41.75,43.75` frame the zone grids cover 41 to 69 % of the page.
 
@@ -712,21 +714,21 @@ Parsing the ~276 k per-event `.hyp` files takes ~100 s and is cached as `.npz` p
 
 **Validated against the binary.** `Loc2ssst` was re-run for real on zone 6 (station `FR.0047`, P and S) at both ends of the October 2026 schedule and compared node by node over all 303 × 313 × 40 nodes: max |diff| = 0.0000 ms at `L = 9999 km` (exact to float32) and 0.0736 ms at `L = 1 km`, against correction amplitudes of ±0.36 s. `Loc2ssst` independently reported "652 location files read, 163 accepted", matching the module's `LSPHSTAT` selection exactly. The check is cheap because `ihave_time_input_grids = flag_out_grid * flag_nlloc_outfile` (`Loc2ssst.c:590`): omitting `LOCFILES` from the control file makes `Loc2ssst` write the correction grid and skip the travel-time grids, so no `Grid2Time` rebuild is needed.
 
-- `<run>_displacement_map.pdf` — **the impact map**: where SSST actually moved events, and which way. Each event's iteration-0 hypocentre against its final one — same picks, same parameters, only the corrected grids differing — so the difference is the corrections and nothing else, matched by `publicId`. Top panel: median distance moved, with arrows for the median horizontal displacement per 0.25° cell. Bottom panel: median change in depth, signed (red = pushed deeper). Over 53 754 events the median move is **1.33 km**, p90 **6.85 km** — but it is ~1 km through the dense central network and **3–4 km at the western and eastern margins**, which is the headline: SSST moves poorly-constrained edge events most.
+- `<run>_displacement_map.pdf` — **the impact map**: where SSST actually moved events, and which way. Each event's iteration-0 hypocentre against its final one — same picks, same parameters, only the corrected grids differing — so the difference is the corrections and nothing else, matched by `publicId`. Top panel: median distance moved, with arrows for the median horizontal displacement per 0.25° cell. Bottom panel: median change in depth, signed (red = pushed deeper). Over 54 688 events the median move is **1.05 km**, p90 **3.35 km** — but it is about 1 km or less through the dense central network and **2.5–3.5 km at the western and north-eastern margins**, which is the headline: SSST moves poorly-constrained edge events most.
 
-**The spread map is not an impact map.** Measured against the *pure* SSST displacement — each event's iteration-0 location versus its final location, same picks, only the grids differing — over 39 080 events:
+**The spread map is not an impact map.** Measured against the *pure* SSST displacement — each event's iteration-0 location versus its final location, same picks, only the grids differing — over 41 498 events:
 
 | | |
 |---|---|
-| `ρ(spread, displacement)` | **+0.10** |
-| `ρ(spread, displacement \| Nphs)` | **+0.20** |
-| median displacement, bottom → top spread quintile | 0.95 km → 1.27 km |
+| `ρ(spread, displacement)` | **+0.16** |
+| `ρ(spread, displacement \| Nphs)` | **+0.28** |
+| median displacement, bottom → top spread quintile | 0.78 km → 1.15 km |
 
-Disagreement between stations is *necessary* for an event to move but nowhere near sufficient: what displaces a hypocentre is the **azimuthal pattern** of the differential correction, and a standard deviation discards all of that geometry — spread distributed evenly around the azimuths largely cancels. The marginal ρ understates even this, because `Nphs` suppresses it (well-recorded events carry more spread, ρ = +0.42, yet resist moving, ρ = −0.18), the same confound documented for RMS against ERH in `pdf_metrics.py`. Use `--product displacement` for impact. (Those ρ figures are computed over the 39 080 events carrying a spread — ≥ 5 P picks — whose median displacement is 1.09 km; the displacement map itself uses all 53 754 matched events, median 1.33 km.)
+Disagreement between stations is *necessary* for an event to move but nowhere near sufficient: what displaces a hypocentre is the **azimuthal pattern** of the differential correction, and a standard deviation discards all of that geometry — spread distributed evenly around the azimuths largely cancels. The marginal ρ understates even this, because `Nphs` suppresses it (well-recorded events carry more spread, ρ = +0.47, yet resist moving, ρ = −0.17), the same confound documented for RMS against ERH in `pdf_metrics.py`. Use `--product displacement` for impact. (Those ρ figures are computed over the 41 498 events carrying a spread — ≥ 5 P picks — whose median displacement is 0.92 km; the displacement map itself uses all 54 688 matched events, median 1.05 km.)
 
-Both catalog-wide maps share `windowed_median_map`, so they bin space identically. It is a **median** over a circular window — longitude scaled by `cos(lat)` so the window is round in km — because displacement is heavy-tailed (one event moves 99.5 km) and a mean would let single events paint whole neighbourhoods.
+Both catalog-wide maps share `windowed_median_map`, so they bin space identically. It is a **median** over a circular window — longitude scaled by `cos(lat)` so the window is round in km — because displacement is heavy-tailed (one event moves 61.5 km) and a mean would let single events paint whole neighbourhoods.
 
-Two further properties worth knowing before reading the figures: the increments are **not** monotonically decreasing — they peak at `L = 15 km`, the scale at which the residual field carries genuine spatial structure — and the events feeding the corrections are a strict subset of the catalog, since `LSPHSTAT` (RMS ≤ 0.15 s, Nphs ≥ 6, gap ≤ 200°, Len3 ≤ 10 km) admits 23 727 events at iteration 0, rising to 34 674 by the final relocation as the locations improve.
+Two further properties worth knowing before reading the figures: the increments are **not** monotonically decreasing — they peak at `L = 15 km` (August 2026, not measured again), the scale at which the residual field carries genuine spatial structure — and the events feeding the corrections are a strict subset of the catalog, since `LSPHSTAT` (RMS ≤ 0.15 s, Nphs ≥ 6, gap ≤ 200°, Len3 ≤ 10 km) admits 25 969 events at iteration 0, rising to 35 991 by the final relocation as the locations improve.
 
 `event_maps.py` and `zone_map.py --bulletin` apply a quality filter (erh ≤ 3 km, erv ≤ 3 km, gap ≤ 300°, rms ≤ 0.5 s) by default; use `--no-filter` for pre-relocation catalogs where errors are unavailable. `profile_location_map.py` applies it only with `--filter`; the other maps have none.
 
